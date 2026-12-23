@@ -563,11 +563,9 @@ export function createIncentiveCard(P) {
           [P.idKey]: bonus.id,
           child_id: child.id,
         });
-        const preview = this._getPenaltyPreview(bonus);
-        const toastPoints = preview?.next_points ?? bonus.points;
         this._showToast(P.kind === "penalty"
-          ? this._tp('toast_applied', { points: __tmNum(this.hass, Math.abs(Number(toastPoints) || 0)), pointsName: this._getPointsName(), childName: child.name })
-          : this._tp('toast_applied', { points: __tmNum(this.hass, Math.abs(Number(toastPoints) || 0)), pointsName: this._getPointsName(), childName: child.name }));
+          ? this._tp('toast_processed')
+          : this._tp('toast_applied', { points: __tmNum(this.hass, Math.abs(Number(bonus.points) || 0)), pointsName: this._getPointsName(), childName: child.name }));
         // Flash the row
         const row = this.shadowRoot.querySelector(`[data-bonus-id="${bonus.id}"]`);
         if (row) {

@@ -6080,5 +6080,6 @@
   "panel.penalty_progression_daily": "Ved midnatt",
   "panel.penalty_progression_rolling": "Når tiden har gått",
   "panel.penalty_progression_hours": "Timer i perioden",
-  "panel.penalty_progression_hours_hint": "1–720 timer"
+  "panel.penalty_progression_hours_hint": "1–720 timer",
+  "penalties.toast_processed": "Straffen er behandlet"
 }

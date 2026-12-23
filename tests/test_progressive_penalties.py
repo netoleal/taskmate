@@ -13,6 +13,7 @@ from custom_components.taskmate.coord_points import (
     progressive_penalty_points,
 )
 from custom_components.taskmate.models import Penalty, PointsTransaction
+from custom_components.taskmate.sensor import TaskMateOverallStatsSensor
 
 from .test_completion_eligibility import _make_system, run
 
@@ -344,6 +345,85 @@ def test_warning_partial_and_zero_do_not_advance_incorrectly() -> None:
     assert len(storage.get_points_transactions()) == before + 1
     assert storage.get_child(child.id).points == 0
     assert coord._penalty_progression_state(pen_zero, child.id) is None
+
+
+def test_preview_shows_whether_next_application_is_a_warning() -> None:
+    coord, storage, _ = _make_system()
+    child = run(coord.async_add_child("A"))
+    child.points = 100
+    storage.update_child(child)
+    penalty = run(coord.async_add_penalty("warning", 10, warn_first=True))
+
+    assert coord.penalty_previews_for_child(child.id)[0]["warning_only"] is True
+    assert run(coord.async_apply_penalty(penalty.id, child.id)) is True
+    assert coord.penalty_previews_for_child(child.id)[0]["warning_only"] is False
+    assert run(coord.async_apply_penalty(penalty.id, child.id)) is False
+    assert coord.penalty_previews_for_child(child.id)[0]["warning_only"] is False
+
+
+def test_undo_preserves_compacted_occurrences_at_same_instant() -> None:
+    coord, storage, mod = _make_system()
+    now = dt.datetime(2024, 3, 20, 12, 0, tzinfo=UTC)
+    mod.dt_util._now = now
+    child = run(coord.async_add_child("A"))
+    child.points = 100
+    storage.update_child(child)
+    penalty = run(coord.async_add_penalty("same time", 10, progression_enabled=True, progression_window_type="rolling"))
+    run(coord.async_apply_penalty(penalty.id, child.id))
+    run(coord.async_apply_penalty(penalty.id, child.id))
+    run(coord.async_apply_penalty(penalty.id, child.id))
+    transactions = storage.get_points_transactions()
+    for index in range(198):
+        storage.add_points_transaction(
+            PointsTransaction(child_id=child.id, points=0, reason=str(index), created_at=now)
+        )
+    run(coord.async_undo_transaction(transactions[-1].id))
+    assert coord.penalty_previews_for_child(child.id, now)[0]["count"] == 2
+
+
+def test_imported_mixed_timezone_occurrences_do_not_break_preview() -> None:
+    coord, storage, _ = _make_system()
+    child = run(coord.async_add_child("A"))
+    penalty = run(coord.async_add_penalty("backup", 10, progression_enabled=True))
+    data = storage.export_data()
+    data["penalty_progressions"] = {
+        child.id: {
+            penalty.id: {
+                "prefix_count": 1,
+                "prefix_last_at": "2024-03-20T11:00:00",
+                "occurrences": [{"transaction_id": "t1", "at": "2024-03-20T11:30:00+00:00"}],
+            }
+        }
+    }
+    storage.import_data(data)
+    assert coord.penalty_previews_for_child(child.id, dt.datetime(2024, 3, 20, 12, tzinfo=UTC))[0]["count"] == 2
+
+
+def test_overview_preview_expires_without_a_storage_change() -> None:
+    coord, storage, mod = _make_system()
+    now = dt.datetime(2024, 3, 20, 12, 0, tzinfo=UTC)
+    child = run(coord.async_add_child("A"))
+    child.points = 100
+    storage.update_child(child)
+    penalty = run(
+        coord.async_add_penalty(
+            "expires", 10, progression_enabled=True, progression_window_type="rolling", progression_window_hours=1
+        )
+    )
+    with patch.object(mod.dt_util, "now", return_value=now):
+        run(coord.async_apply_penalty(penalty.id, child.id))
+
+    sensor = object.__new__(TaskMateOverallStatsSensor)
+    sensor.coordinator = coord
+    sensor._cached_key = None
+    sensor._cached_attrs = None
+    sensor._build_attributes = lambda: {
+        "children": [{"id": child.id, "penalty_previews": coord.penalty_previews_for_child(child.id)}]
+    }
+    with patch.object(mod.dt_util, "now", return_value=now + dt.timedelta(minutes=59)):
+        assert sensor.extra_state_attributes["children"][0]["penalty_previews"][0]["next_points"] == 13
+    with patch.object(mod.dt_util, "now", return_value=now + dt.timedelta(hours=1)):
+        assert sensor.extra_state_attributes["children"][0]["penalty_previews"][0]["next_points"] == 10
 
 
 def test_existing_negative_balance_does_not_get_charged_or_advance() -> None:

@@ -20511,7 +20511,7 @@ ${this._renderAiCheckSettings(s)}
       ? children
       : children.filter(c => (item.assigned_to || []).includes(c.id));
     return this._dialogShell(isPenalty ? this._t("panel.dialog_apply_penalty", {name: item.name}) : this._t("panel.dialog_apply_bonus", {name: item.name}),
-      `<p>${isPenalty ? this._t("panel.penalty_apply_text", {points: this._fmtNum(item.points)}) : this._t("panel.bonus_apply_text", {points: this._fmtNum(item.points)})}</p>
+      `<p>${isPenalty ? this._t("panel.payout_pick_child") : this._t("panel.bonus_apply_text", {points: this._fmtNum(item.points)})}</p>
        ${eligible.length === 0 ? `<p class="tm-meta">${this._t(isPenalty ? "panel.penalty_no_eligible" : "panel.bonus_no_eligible")}</p>` : `
         <div class="tm-chip-row" style="margin-top: 12px;">
           ${eligible.map(c => `

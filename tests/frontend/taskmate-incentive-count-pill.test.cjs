@@ -53,3 +53,28 @@ for (const design of ["playroom", "console", "cleanpro", "accessible", "graphite
     assert.match(render(Card.styles).markup, /\.tmd-hd \.inc-cnt \{[^}]*display: inline-flex; align-items: center; justify-content: center;/);
   });
 }
+
+test("a progressive penalty confirms without claiming an unverified debit", async () => {
+  const tag = "taskmate-penalties-review-card";
+  const loaded = loadCard("taskmate-incentive-card.js", {
+    transform: (src) => src.replace("export function createIncentiveCard", "function createIncentiveCard")
+      + `\ncreateIncentiveCard({ tag: "${tag}", kind: "penalty", idKey: "penalty_id", i18n: "penalties", attr: "penalties",`
+      + ` icon: "mdi:alert", headerIcon: "mdi:alert", applyIcon: "mdi:minus", sign: "-", dpts: (n) => "-" + n,`
+      + ` accent: "#000", designHd: "#000", designIcons: {}, cardName: "x", cardDesc: "x", bannerName: "X", bannerColor: "#000" });`,
+    sandbox: { console: { info() {}, log() {}, warn() {}, error() {} } },
+  });
+  const card = new (loaded.get(tag))();
+  card.setConfig({ entity: OVERVIEW });
+  card.hass = {
+    language: "en", user: { is_admin: true }, callService: async () => {},
+    states: { [OVERVIEW]: { state: "ok", attributes: {
+      children: [{ id: "k1", name: "Ella", penalty_previews: [{ penalty_id: "p1", next_points: 13, warning_only: true }] }],
+    } } },
+  };
+  card._selectedChildId = "k1";
+  let toast;
+  card._showToast = (message) => { toast = message; };
+  card.shadowRoot = { querySelector: () => null };
+  await card._applyBonus({ id: "p1", points: 10 });
+  assert.equal(toast, "Penalty processed");
+});

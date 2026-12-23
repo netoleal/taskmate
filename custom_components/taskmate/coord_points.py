@@ -1615,6 +1615,8 @@ class PointsMixin:
         if isinstance(prefix_last_at, str) and prefix_last_at:
             try:
                 last_at = datetime.fromisoformat(prefix_last_at.replace("Z", "+00:00"))
+                if last_at.tzinfo is None:
+                    last_at = last_at.replace(tzinfo=timezone.utc)
             except ValueError:
                 last_at = None
         for occurrence in occurrences:
@@ -1626,6 +1628,8 @@ class PointsMixin:
                 continue
             try:
                 occurrence_at = datetime.fromisoformat(at.replace("Z", "+00:00"))
+                if occurrence_at.tzinfo is None:
+                    occurrence_at = occurrence_at.replace(tzinfo=timezone.utc)
             except ValueError:
                 continue
             valid_occurrences.append({"transaction_id": transaction_id, "at": at})
@@ -1776,6 +1780,9 @@ class PointsMixin:
                 if item_at == latest_at:
                     if occurrence is not None:
                         kept_suffix.append(occurrence)
+                    else:
+                        kept_prefix_count = prefix_count
+                        kept_prefix_at = prefix_last_at
                     continue
                 if previous - item_at < timedelta(hours=penalty.progression_window_hours):
                     if occurrence is None:
@@ -1860,9 +1867,10 @@ class PointsMixin:
             warning_entry = warnings.get(penalty.id)
             warning_only = bool(
                 getattr(penalty, "warn_first", False)
-                and isinstance(warning_entry, dict)
-                and warning_entry.get("period") == self._penalty_warning_period(penalty, now)
-                and not warning_entry.get("used")
+                and not (
+                    isinstance(warning_entry, dict)
+                    and warning_entry.get("period") == self._penalty_warning_period(penalty, now)
+                )
             )
             warning_expires_at = None
             if warning_only:

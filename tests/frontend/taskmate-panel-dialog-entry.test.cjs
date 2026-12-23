@@ -43,3 +43,18 @@ test("the opening animations only run under .tm-enter", () => {
     for (const selector of uses) assert.match(selector, /\.tm-enter/, `${name} runs outside .tm-enter: ${selector}`);
   }
 });
+
+test("the penalty dialog does not promise the base deduction when the preview differs", () => {
+  const p = Object.create(TaskMatePanel.prototype);
+  const translations = JSON.parse(readFileSync(path.join(__dirname, "../../custom_components/taskmate/www/locales/en.json")));
+  p._t = (key, vars = {}) => (translations[key] || key).replace(/\{(\w+)\}/g, (_, name) => vars[name]);
+  p._fmtNum = String;
+  p._esc = String;
+  p._dialogShell = (title, body) => body;
+  p._dialog = { data: { item: { id: "p1", name: "Penalty", points: 10, progression_enabled: true } } };
+  p._state = { children: [{ id: "c1", name: "Child", penalty_previews: [{ penalty_id: "p1", next_points: 13 }] }] };
+
+  const html = p._renderApplyDialog("penalty");
+  assert.doesNotMatch(html, /will deduct 10 points/);
+  assert.match(html, /13/);
+});

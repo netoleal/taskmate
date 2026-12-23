@@ -6080,5 +6080,6 @@
   "panel.penalty_progression_daily": "A mezzanotte",
   "panel.penalty_progression_rolling": "Dopo il tempo trascorso",
   "panel.penalty_progression_hours": "Ore dell’intervallo",
-  "panel.penalty_progression_hours_hint": "Da 1 a 720 ore"
+  "panel.penalty_progression_hours_hint": "Da 1 a 720 ore",
+  "penalties.toast_processed": "Penalità elaborata"
 }

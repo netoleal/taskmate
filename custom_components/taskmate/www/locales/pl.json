@@ -6080,5 +6080,6 @@
   "panel.penalty_progression_daily": "O północy",
   "panel.penalty_progression_rolling": "Po upływie ustawionego czasu",
   "panel.penalty_progression_hours": "Liczba godzin",
-  "panel.penalty_progression_hours_hint": "1–720 godzin"
+  "panel.penalty_progression_hours_hint": "1–720 godzin",
+  "penalties.toast_processed": "Kara została przetworzona"
 }

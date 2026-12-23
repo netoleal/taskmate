@@ -6080,5 +6080,6 @@
   "panel.penalty_progression_daily": "Om middernacht",
   "panel.penalty_progression_rolling": "Na de ingestelde tijd",
   "panel.penalty_progression_hours": "Uren in de periode",
-  "panel.penalty_progression_hours_hint": "1–720 uur"
+  "panel.penalty_progression_hours_hint": "1–720 uur",
+  "penalties.toast_processed": "Straf verwerkt"
 }

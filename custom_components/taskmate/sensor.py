@@ -1543,7 +1543,15 @@ class TaskMateOverallStatsSensor(_CachedAttrsSensor):
         # data the cache is keyed on.
         entity_map = self._entity_map()
         self._published_entity_map = entity_map
-        return {**super().extra_state_attributes, **entity_map}
+        attrs = super().extra_state_attributes
+        return {
+            **attrs,
+            **entity_map,
+            "children": [
+                {**child, "penalty_previews": self.coordinator.penalty_previews_for_child(child["id"])}
+                for child in attrs.get("children", [])
+            ],
+        }
 
     @property
     def native_value(self) -> int:

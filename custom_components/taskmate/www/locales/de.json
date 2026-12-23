@@ -6080,5 +6080,6 @@
   "panel.penalty_progression_daily": "Um Mitternacht",
   "panel.penalty_progression_rolling": "Nach Ablauf der Zeit",
   "panel.penalty_progression_hours": "Stunden des Zeitraums",
-  "panel.penalty_progression_hours_hint": "1–720 Stunden"
+  "panel.penalty_progression_hours_hint": "1–720 Stunden",
+  "penalties.toast_processed": "Strafe verarbeitet"
 }

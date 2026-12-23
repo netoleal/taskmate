@@ -6080,5 +6080,6 @@
   "panel.penalty_progression_daily": "자정",
   "panel.penalty_progression_rolling": "설정한 시간 경과 후",
   "panel.penalty_progression_hours": "시간 단위",
-  "panel.penalty_progression_hours_hint": "1~720시간"
+  "panel.penalty_progression_hours_hint": "1~720시간",
+  "penalties.toast_processed": "페널티가 처리되었습니다"
 }
