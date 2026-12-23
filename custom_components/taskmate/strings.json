@@ -520,6 +520,18 @@
         "assigned_to": {
           "name": "Assigned To",
           "description": "List of child IDs this penalty applies to"
+        },
+        "progression_enabled": {
+          "name": "Enable progression",
+          "description": "Increases by 25% each time, up to 2.5× the base points."
+        },
+        "progression_window_type": {
+          "name": "Reset window",
+          "description": "At midnight / After the elapsed time"
+        },
+        "progression_window_hours": {
+          "name": "Window hours",
+          "description": "1–720 hours"
         }
       }
     },
@@ -550,6 +562,18 @@
         "assigned_to": {
           "name": "Assigned To",
           "description": "New list of child IDs"
+        },
+        "progression_enabled": {
+          "name": "Enable progression",
+          "description": "Increases by 25% each time, up to 2.5× the base points."
+        },
+        "progression_window_type": {
+          "name": "Reset window",
+          "description": "At midnight / After the elapsed time"
+        },
+        "progression_window_hours": {
+          "name": "Window hours",
+          "description": "1–720 hours"
         }
       }
     },
@@ -4208,6 +4232,9 @@
     },
     "duel_already_over": {
       "message": "This duel has already ended"
+    },
+    "invalid_progression_configuration": {
+      "message": "Progression requires positive points, a valid reset window, and 1–720 hours."
     }
   },
   "issues": {

@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from homeassistant.util import dt as dt_util
 
+import custom_components.taskmate as tm
 from custom_components.taskmate.coord_points import (
     penalty_progression_expiry,
     progressive_penalty_points,
@@ -18,6 +19,54 @@ from custom_components.taskmate.sensor import TaskMateOverallStatsSensor
 from .test_completion_eligibility import _make_system, run
 
 UTC = dt.timezone.utc
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("service", "data"),
+    [
+        ("add_penalty", {"name": "late", "points": 10}),
+        ("update_penalty", {"penalty_id": "p1"}),
+    ],
+)
+async def test_penalty_services_accept_home_assistant_boolean_strings(service, data, monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(tm.cv, "boolean", lambda value: {"on": True, "false": False}[value])
+    monkeypatch.setattr(tm.cv, "ensure_list", lambda value: value if isinstance(value, list) else [value])
+    monkeypatch.setattr(tm.cv, "string", str)
+    schemas = {}
+
+    class Services:
+        def async_register(self, domain, name, handler, schema=None, **kwargs):
+            schemas[name] = schema
+
+    await tm._async_register_services(SimpleNamespace(services=Services()))
+    assert schemas[service]({**data, "progression_enabled": "on"})["progression_enabled"] is True
+    assert schemas[service]({**data, "progression_enabled": "false"})["progression_enabled"] is False
+
+
+def test_penalty_service_editor_exposes_progression_and_zero_points() -> None:
+    descriptions = tm._load_base_descriptions()
+    for service in ("add_penalty", "update_penalty"):
+        fields = descriptions[service]["fields"]
+        assert fields["points"]["selector"]["number"]["min"] == 0
+        assert "boolean" in fields["progression_enabled"]["selector"]
+        assert "select" in fields["progression_window_type"]["selector"]
+        assert fields["progression_window_hours"]["selector"]["number"]["max"] == 720
+
+
+def test_progression_service_fields_and_error_have_backend_translations() -> None:
+    import json
+    from pathlib import Path
+
+    root = Path(tm.__file__).parent
+    for path in [root / "strings.json", *(root / "translations").glob("*.json")]:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        assert data["exceptions"]["invalid_progression_configuration"]["message"], str(path)
+        for service in ("add_penalty", "update_penalty"):
+            for field in ("progression_enabled", "progression_window_type", "progression_window_hours"):
+                assert data["services"][service]["fields"][field]["name"], f"{path}: {service}.{field}"
 
 
 @pytest.mark.parametrize(
@@ -94,6 +143,90 @@ def test_daily_progression_ignores_future_dated_backup_chain() -> None:
     )
 
     assert state is None
+
+
+@pytest.mark.parametrize("prefix_last_at", [None, "not-a-date"])
+def test_imported_undated_prefix_does_not_increase_active_progression(prefix_last_at) -> None:
+    coord, storage, _ = _make_system()
+    child = run(coord.async_add_child("A"))
+    penalty = run(coord.async_add_penalty("rolling", 10, progression_enabled=True))
+    data = storage.export_data()
+    data["penalty_progressions"] = {
+        child.id: {
+            penalty.id: {
+                "prefix_count": 5,
+                "prefix_last_at": prefix_last_at,
+                "occurrences": [{"transaction_id": "t1", "at": "2024-03-20T11:30:00+00:00"}],
+            }
+        }
+    }
+
+    storage.import_data(data)
+
+    state = coord._penalty_progression_state(penalty, child.id, dt.datetime(2024, 3, 20, 12, 0, tzinfo=UTC))
+    assert state["count"] == 1
+    assert storage.get_section("penalty_progressions", dict)[child.id][penalty.id]["prefix_count"] == 0
+
+
+def test_undated_live_prefix_does_not_increase_active_progression() -> None:
+    coord, storage, _ = _make_system()
+    child = run(coord.async_add_child("A"))
+    penalty = run(coord.async_add_penalty("daily", 10, progression_enabled=True))
+    storage.get_section("penalty_progressions", dict)[child.id] = {
+        penalty.id: {
+            "prefix_count": 5,
+            "prefix_last_at": None,
+            "occurrences": [{"transaction_id": "t1", "at": "2024-03-20T11:30:00+00:00"}],
+        }
+    }
+
+    state = coord._penalty_progression_state(penalty, child.id, dt.datetime(2024, 3, 20, 12, 0, tzinfo=UTC))
+    assert state["count"] == 1
+
+
+def test_compaction_uses_latest_instant_across_timezone_offsets() -> None:
+    coord, storage, _ = _make_system()
+    child = run(coord.async_add_child("A"))
+    penalty = run(
+        coord.async_add_penalty(
+            "rolling", 10, progression_enabled=True, progression_window_type="rolling", progression_window_hours=1
+        )
+    )
+    storage.get_section("penalty_progressions", dict)[child.id] = {
+        penalty.id: {
+            "prefix_count": 1,
+            "prefix_last_at": "2024-03-20T14:00:00+02:00",
+            "occurrences": [{"transaction_id": "t1", "at": "2024-03-20T12:30:00+00:00"}],
+        }
+    }
+
+    storage._compact_penalty_progressions(
+        [{"id": "t1", "child_id": child.id, "reason_params": {"penalty_id": penalty.id}}]
+    )
+
+    state = coord._penalty_progression_state(penalty, child.id, dt.datetime(2024, 3, 20, 13, 10, tzinfo=UTC))
+    assert state is not None
+    assert state["count"] == 2
+
+
+def test_compaction_does_not_count_an_invalid_imported_occurrence() -> None:
+    coord, storage, _ = _make_system()
+    child = run(coord.async_add_child("A"))
+    penalty = run(coord.async_add_penalty("daily", 10, progression_enabled=True))
+    storage.get_section("penalty_progressions", dict)[child.id] = {
+        penalty.id: {
+            "prefix_count": 1,
+            "prefix_last_at": "2024-03-20T11:00:00+00:00",
+            "occurrences": [{"transaction_id": "t1", "at": "invalid"}],
+        }
+    }
+
+    storage._compact_penalty_progressions(
+        [{"id": "t1", "child_id": child.id, "reason_params": {"penalty_id": penalty.id}}]
+    )
+
+    state = coord._penalty_progression_state(penalty, child.id, dt.datetime(2024, 3, 20, 12, 0, tzinfo=UTC))
+    assert state["count"] == 1
 
 
 def test_legacy_penalty_model_roundtrip() -> None:
@@ -286,7 +419,28 @@ def test_concurrent_legacy_penalties_keep_their_offer_transaction_ids() -> None:
     assert sorted(offers) == sorted((10, tx.id) for tx in transactions)
 
 
-def test_progressive_penalty_event_reports_the_actual_debit() -> None:
+def test_undo_new_penalty_does_not_cancel_unrelated_legacy_offer() -> None:
+    coord, storage, _ = _make_system()
+    child = run(coord.async_add_child("A"))
+    child.points = 100
+    storage.update_child(child)
+    penalty = run(coord.async_add_penalty("same", 10))
+    run(coord.async_apply_penalty(penalty.id, child.id))
+    transaction = storage.get_points_transactions()[-1]
+    offer = {
+        "child_id": child.id,
+        "penalty_name": penalty.name,
+        "created_at": transaction.created_at.isoformat(),
+        "status": "open",
+    }
+    storage.get_section("penalty_redemptions", list).append(offer)
+
+    run(coord.async_undo_transaction(transaction.id))
+
+    assert offer["status"] == "open"
+
+
+def test_penalty_event_reports_requested_and_actual_points() -> None:
     coord, storage, _ = _make_system()
     child = run(coord.async_add_child("A"))
     child.points = 100
@@ -303,7 +457,51 @@ def test_progressive_penalty_event_reports_the_actual_debit() -> None:
     applied_events = [
         call.args[1] for call in coord.hass.bus.async_fire.call_args_list if call.args[0] == "taskmate_penalty_applied"
     ]
-    assert [event["points"] for event in applied_events] == [10, 13, 3]
+    assert [event["points"] for event in applied_events] == [10, 13, 10]
+    assert [event["actual_points"] for event in applied_events] == [10, 13, 3]
+
+
+def test_ordinary_penalty_event_keeps_requested_points_when_balance_is_low() -> None:
+    coord, storage, _ = _make_system()
+    child = run(coord.async_add_child("A"))
+    child.points = 3
+    storage.update_child(child)
+    penalty = run(coord.async_add_penalty("ordinary", 10))
+
+    run(coord.async_apply_penalty(penalty.id, child.id))
+
+    event = next(
+        call.args[1] for call in coord.hass.bus.async_fire.call_args_list if call.args[0] == "taskmate_penalty_applied"
+    )
+    assert event["points"] == 10
+    assert event["actual_points"] == 3
+
+
+def test_ordinary_penalty_does_not_clear_existing_debt() -> None:
+    coord, storage, _ = _make_system()
+    child = run(coord.async_add_child("A"))
+    child.points = -7
+    storage.update_child(child)
+    penalty = run(coord.async_add_penalty("ordinary", 10))
+
+    run(coord.async_apply_penalty(penalty.id, child.id))
+
+    assert storage.get_child(child.id).points == -7
+    assert storage.get_points_transactions()[-1].points == 0
+    assert storage.get_child(child.id).total_penalties_received == 0
+
+
+def test_undo_zero_manual_debit_preserves_existing_debt() -> None:
+    coord, storage, _ = _make_system()
+    child = run(coord.async_add_child("A"))
+    child.points = -7
+    storage.update_child(child)
+    transaction = run(coord.async_remove_points(child.id, 10, reason="Manual adjustment"))
+
+    run(coord.async_undo_transaction(transaction.id))
+
+    assert storage.get_child(child.id).points == -7
+    assert storage.get_points_transactions() == []
 
 
 def test_warning_partial_and_zero_do_not_advance_incorrectly() -> None:
@@ -424,6 +622,43 @@ def test_overview_preview_expires_without_a_storage_change() -> None:
         assert sensor.extra_state_attributes["children"][0]["penalty_previews"][0]["next_points"] == 13
     with patch.object(mod.dt_util, "now", return_value=now + dt.timedelta(hours=1)):
         assert sensor.extra_state_attributes["children"][0]["penalty_previews"][0]["next_points"] == 10
+
+
+def test_overview_warning_updates_without_a_storage_change() -> None:
+    coord, storage, mod = _make_system()
+    child = run(coord.async_add_child("A"))
+    penalty = run(
+        coord.async_add_penalty(
+            "warning",
+            10,
+            warn_first=True,
+            progression_enabled=True,
+            progression_window_type="rolling",
+            progression_window_hours=1,
+        )
+    )
+    storage.get_section("penalty_progressions", dict)[child.id] = {
+        penalty.id: {
+            "prefix_count": 0,
+            "prefix_last_at": None,
+            "occurrences": [{"transaction_id": "t1", "at": "2024-03-20T23:40:00+00:00"}],
+        }
+    }
+    storage.get_section("penalty_warnings", dict)[child.id] = {penalty.id: {"period": "2024-03-21", "used": False}}
+    sensor = object.__new__(TaskMateOverallStatsSensor)
+    sensor.coordinator = coord
+    sensor._cached_key = None
+    sensor._cached_attrs = None
+    sensor._build_attributes = lambda: {
+        "children": [{"id": child.id, "penalty_warnings": coord.penalty_warnings_for_child(child.id)}]
+    }
+
+    with patch.object(mod.dt_util, "now", return_value=dt.datetime(2024, 3, 21, 0, 20, tzinfo=UTC)):
+        assert sensor.extra_state_attributes["children"][0]["penalty_warnings"][0]["points"] == 13
+    with patch.object(mod.dt_util, "now", return_value=dt.datetime(2024, 3, 21, 0, 41, tzinfo=UTC)):
+        assert sensor.extra_state_attributes["children"][0]["penalty_warnings"][0]["points"] == 10
+    with patch.object(mod.dt_util, "now", return_value=dt.datetime(2024, 3, 22, 0, 0, tzinfo=UTC)):
+        assert not sensor.extra_state_attributes["children"][0].get("penalty_warnings")
 
 
 def test_existing_negative_balance_does_not_get_charged_or_advance() -> None:

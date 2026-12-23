@@ -1368,11 +1368,15 @@ class TaskMateStorage:
             occurrences.remove(matching)
             state["occurrences"] = occurrences
             at = matching.get("at")
-            if isinstance(at, str) and at:
+            at_dt = parse_datetime(at) if isinstance(at, str) else None
+            if at_dt is not None:
                 old = state.get("prefix_last_at")
-                if not isinstance(old, str) or at >= old:
+                old_dt = parse_datetime(old) if isinstance(old, str) else None
+                if old_dt is None:
+                    state["prefix_count"] = 0
+                if old_dt is None or at_dt >= old_dt:
                     state["prefix_last_at"] = at
-            state["prefix_count"] = max(0, int(state.get("prefix_count", 0) or 0)) + 1
+                state["prefix_count"] = max(0, int(state.get("prefix_count", 0) or 0)) + 1
 
     # ── Leaderboard seasons (FEAT-2) ──────────────────────────────────────
     def record_season_points(self, child_id: str, points: int, when) -> None:
@@ -2390,9 +2394,9 @@ class TaskMateStorage:
                     entries.pop(penalty_id, None)
                     continue
                 prefix_last_at = state.get("prefix_last_at")
-                if prefix_last_at is not None and not isinstance(prefix_last_at, str):
-                    entries.pop(penalty_id, None)
-                    continue
+                if not isinstance(prefix_last_at, str) or parse_datetime(prefix_last_at) is None:
+                    state["prefix_count"] = 0
+                    state["prefix_last_at"] = None
                 occurrences = state.get("occurrences", [])
                 if not isinstance(occurrences, list):
                     entries.pop(penalty_id, None)

@@ -520,6 +520,18 @@
         "assigned_to": {
           "name": "Tildelt til",
           "description": "Liste over born-ID-ar denne straffen gjeld for"
+        },
+        "progression_enabled": {
+          "name": "Slå på progresjon",
+          "description": "Aukar med 25 % for kvar gjentaking, opptil 2,5× grunnpoenga."
+        },
+        "progression_window_type": {
+          "name": "Tilbakestillingsperiode",
+          "description": "Ved midnatt / Når tida har gått"
+        },
+        "progression_window_hours": {
+          "name": "Timar i perioden",
+          "description": "1–720 timar"
         }
       }
     },
@@ -550,6 +562,18 @@
         "assigned_to": {
           "name": "Tildelt til",
           "description": "Ny liste over born-ID-ar"
+        },
+        "progression_enabled": {
+          "name": "Slå på progresjon",
+          "description": "Aukar med 25 % for kvar gjentaking, opptil 2,5× grunnpoenga."
+        },
+        "progression_window_type": {
+          "name": "Tilbakestillingsperiode",
+          "description": "Ved midnatt / Når tida har gått"
+        },
+        "progression_window_hours": {
+          "name": "Timar i perioden",
+          "description": "1–720 timar"
         }
       }
     },
@@ -4208,6 +4232,9 @@
     },
     "duel_already_over": {
       "message": "Denne duellen er alt over"
+    },
+    "invalid_progression_configuration": {
+      "message": "Progresjon krev positive poeng, eit gyldig nullstillingsintervall og 1–720 timar."
     }
   },
   "issues": {

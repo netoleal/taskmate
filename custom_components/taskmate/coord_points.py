@@ -689,8 +689,8 @@ class PointsMixin:
             actual_deducted = points
             child.points = child.points - points
         else:
-            actual_deducted = min(points, child.points)  # Can't go below 0
-            child.points = max(0, child.points - points)
+            actual_deducted = min(points, max(0, child.points))
+            child.points -= actual_deducted
         if reason.startswith("Penalty: "):
             child.total_penalties_received += actual_deducted
             child.career_score = child.total_points_earned - child.total_penalties_received
@@ -840,7 +840,7 @@ class PointsMixin:
                 self._settle_offer_for_undone_penalty(child.id, reason[len("Penalty: ") :], target.created_at)
             self._undo_penalty_occurrence(target, dt_util.now())
         progressive_penalty = is_penalty and bool((target.reason_params or {}).get("penalty_id"))
-        if progressive_penalty:
+        if progressive_penalty or pts == 0:
             child.points = child.points - pts
         else:
             child.points = max(0, child.points - pts)
@@ -1619,6 +1619,8 @@ class PointsMixin:
                     last_at = last_at.replace(tzinfo=timezone.utc)
             except ValueError:
                 last_at = None
+        if last_at is None:
+            prefix_count = 0
         for occurrence in occurrences:
             if not isinstance(occurrence, dict):
                 continue
@@ -2007,7 +2009,8 @@ class PointsMixin:
                 "child_name": child.name,
                 "penalty_id": penalty.id,
                 "penalty_name": penalty.name,
-                "points": applied_points,
+                "points": requested,
+                "actual_points": applied_points,
                 "timestamp": dt_util.now().isoformat(),
             },
         )

@@ -1548,7 +1548,15 @@ class TaskMateOverallStatsSensor(_CachedAttrsSensor):
             **attrs,
             **entity_map,
             "children": [
-                {**child, "penalty_previews": self.coordinator.penalty_previews_for_child(child["id"])}
+                {
+                    **{key: value for key, value in child.items() if key != "penalty_warnings"},
+                    "penalty_previews": self.coordinator.penalty_previews_for_child(child["id"]),
+                    **(
+                        {"penalty_warnings": warnings}
+                        if (warnings := self.coordinator.penalty_warnings_for_child(child["id"]))
+                        else {}
+                    ),
+                }
                 for child in attrs.get("children", [])
             ],
         }

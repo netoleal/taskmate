@@ -59,6 +59,106 @@ test("the penalty dialog does not promise the base deduction when the preview di
   assert.match(html, /13/);
 });
 
+test("the penalty dialog localizes the warning-only quote", () => {
+  const p = Object.create(TaskMatePanel.prototype);
+  p._t = key => key === "panel.health_sev_warning" ? "Aviso" : key;
+  p._fmtNum = String;
+  p._esc = String;
+  p._dialogShell = (title, body) => body;
+  p._dialog = { data: { item: { id: "p1", name: "Penalty", points: 10 } } };
+  p._state = { children: [{ id: "c1", name: "Child", penalty_previews: [{ penalty_id: "p1", next_points: 10, warning_only: true }] }] };
+
+  assert.match(p._renderApplyDialog("penalty"), /Aviso/);
+});
+
+test("the penalty dialog refreshes the quote before opening", async () => {
+  const p = Object.create(TaskMatePanel.prototype);
+  p._state = {
+    penalties: [{ id: "p1", name: "Old", points: 10 }],
+    children: [{ id: "c1", penalty_previews: [{ penalty_id: "p1", next_points: 10 }] }],
+  };
+  p._hass = { callWS: async () => ({
+    penalties: [{ id: "p1", name: "New", points: 10 }],
+    children: [{ id: "c1", penalty_previews: [{ penalty_id: "p1", next_points: 13 }] }],
+  }) };
+  p._openDialog = dialog => { p._dialog = dialog; };
+
+  await p._openApplyDialog("penalty", "p1");
+
+  assert.equal(p._dialog.data.item.name, "New");
+  assert.equal(p._state.children[0].penalty_previews[0].next_points, 13);
+});
+
+test("the last penalty chosen wins when requests finish out of order", async () => {
+  const p = Object.create(TaskMatePanel.prototype);
+  const snapshot = { penalties: [{ id: "a", name: "A" }, { id: "b", name: "B" }], children: [] };
+  const pending = [];
+  p._state = snapshot;
+  p._dialog = null;
+  p._hass = { callWS: () => new Promise(resolve => pending.push(resolve)) };
+  p._render = () => {};
+  const first = p._openApplyDialog("penalty", "a");
+  const second = p._openApplyDialog("penalty", "b");
+
+  pending[1](snapshot);
+  await second;
+  pending[0](snapshot);
+  await first;
+
+  assert.equal(p._dialog.data.id, "b");
+});
+
+test("navigating away cancels a pending penalty dialog", async () => {
+  const p = Object.create(TaskMatePanel.prototype);
+  const snapshot = { penalties: [{ id: "a", name: "A" }], children: [] };
+  let resolve;
+  p._state = snapshot;
+  p._dialog = null;
+  p._hass = { callWS: () => new Promise(done => { resolve = done; }) };
+  p._render = () => {};
+  const opening = p._openApplyDialog("penalty", "a");
+
+  p._leaveDialogForNav();
+  resolve(snapshot);
+  await opening;
+
+  assert.equal(p._dialog, null);
+});
+
+test("the penalty dialog shows the ordinary cost without a preview", () => {
+  const p = Object.create(TaskMatePanel.prototype);
+  p._t = key => key;
+  p._fmtNum = String;
+  p._esc = String;
+  p._dialogShell = (title, body) => body;
+  p._dialog = { data: { item: { id: "p1", name: "Penalty", points: 10 } } };
+  p._state = { children: [{ id: "c1", name: "Child" }] };
+
+  assert.match(p._renderApplyDialog("penalty"), /10/);
+});
+
+test("a changed penalty quote is shown again before applying", async () => {
+  const p = Object.create(TaskMatePanel.prototype);
+  const item = { id: "p1", name: "Penalty", points: 10 };
+  p._state = { penalties: [item], children: [{ id: "c1", penalty_previews: [{ penalty_id: "p1", next_points: 13, warning_only: false }] }] };
+  p._dialog = { kind: "apply-penalty", data: { id: "p1", item } };
+  p._dialogInitialHash = p._hashDialog();
+  p._hass = { callWS: async () => ({
+    penalties: [{ ...item, points: 11 }], children: [{ id: "c1", penalty_previews: [{ penalty_id: "p1", next_points: 11, warning_only: false }] }],
+  }) };
+  let applied = false;
+  p._callWS = async () => { applied = true; return { ok: true }; };
+  p._render = () => {};
+  p._showToast = () => {};
+  p._t = key => key;
+
+  await p._doApplyPenBon("penalty", "p1", "c1");
+
+  assert.equal(applied, false);
+  assert.equal(p._state.children[0].penalty_previews[0].next_points, 11);
+  assert.equal(p._hashDialog(), p._dialogInitialHash);
+});
+
 test("changing the progression window immediately shows or hides its hours field", () => {
   const p = Object.create(TaskMatePanel.prototype);
   p._t = key => key;

@@ -520,6 +520,18 @@
         "assigned_to": {
           "name": "Atribuída a",
           "description": "Lista de IDs de crianças a quem esta penalidade se aplica"
+        },
+        "progression_enabled": {
+          "name": "Ativar progressão",
+          "description": "Aumenta 25% a cada repetição, até o máximo de 2,5× os pontos base."
+        },
+        "progression_window_type": {
+          "name": "Período de reinício",
+          "description": "À meia-noite / Após o tempo decorrido"
+        },
+        "progression_window_hours": {
+          "name": "Horas do período",
+          "description": "1 a 720 horas"
         }
       }
     },
@@ -550,6 +562,18 @@
         "assigned_to": {
           "name": "Atribuída a",
           "description": "Nova lista de IDs de crianças"
+        },
+        "progression_enabled": {
+          "name": "Ativar progressão",
+          "description": "Aumenta 25% a cada repetição, até o máximo de 2,5× os pontos base."
+        },
+        "progression_window_type": {
+          "name": "Período de reinício",
+          "description": "À meia-noite / Após o tempo decorrido"
+        },
+        "progression_window_hours": {
+          "name": "Horas do período",
+          "description": "1 a 720 horas"
         }
       }
     },
@@ -4208,6 +4232,9 @@
     },
     "duel_already_over": {
       "message": "Este duelo já terminou"
+    },
+    "invalid_progression_configuration": {
+      "message": "A progressão exige pontos positivos, um período de reinício válido e de 1 a 720 horas."
     }
   },
   "issues": {

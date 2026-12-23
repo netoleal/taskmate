@@ -621,7 +621,7 @@ add_penalty:
       required: true
       selector:
         number:
-          min: 1
+          min: 0
           max: 10000
           mode: box
     description:
@@ -642,6 +642,30 @@ add_penalty:
       required: false
       selector:
         object:
+    progression_enabled:
+      name: Enable progression
+      description: Increase the cost of repeated penalties.
+      required: false
+      selector:
+        boolean:
+    progression_window_type:
+      name: Reset window
+      description: Reset at midnight or after elapsed time.
+      required: false
+      selector:
+        select:
+          options:
+            - daily
+            - rolling
+    progression_window_hours:
+      name: Window hours
+      description: Rolling reset window, from 1 to 720 hours.
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 720
+          mode: box
 
 update_penalty:
   name: Update Penalty
@@ -665,7 +689,7 @@ update_penalty:
       required: false
       selector:
         number:
-          min: 1
+          min: 0
           max: 10000
           mode: box
     description:
@@ -686,6 +710,30 @@ update_penalty:
       required: false
       selector:
         object:
+    progression_enabled:
+      name: Enable progression
+      description: Increase the cost of repeated penalties.
+      required: false
+      selector:
+        boolean:
+    progression_window_type:
+      name: Reset window
+      description: Reset at midnight or after elapsed time.
+      required: false
+      selector:
+        select:
+          options:
+            - daily
+            - rolling
+    progression_window_hours:
+      name: Window hours
+      description: Rolling reset window, from 1 to 720 hours.
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 720
+          mode: box
 
 remove_penalty:
   name: Remove Penalty

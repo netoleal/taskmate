@@ -520,6 +520,18 @@
         "assigned_to": {
           "name": "Tildelt til",
           "description": "Liste over barn-ID-er denne straffen gjelder for"
+        },
+        "progression_enabled": {
+          "name": "Aktiver progresjon",
+          "description": "Øker med 25 % for hver gjentakelse, opptil 2,5× grunnpoengene."
+        },
+        "progression_window_type": {
+          "name": "Tilbakestillingsperiode",
+          "description": "Ved midnatt / Når tiden har gått"
+        },
+        "progression_window_hours": {
+          "name": "Timer i perioden",
+          "description": "1–720 timer"
         }
       }
     },
@@ -550,6 +562,18 @@
         "assigned_to": {
           "name": "Tildelt til",
           "description": "Ny liste over barn-ID-er"
+        },
+        "progression_enabled": {
+          "name": "Aktiver progresjon",
+          "description": "Øker med 25 % for hver gjentakelse, opptil 2,5× grunnpoengene."
+        },
+        "progression_window_type": {
+          "name": "Tilbakestillingsperiode",
+          "description": "Ved midnatt / Når tiden har gått"
+        },
+        "progression_window_hours": {
+          "name": "Timer i perioden",
+          "description": "1–720 timer"
         }
       }
     },
@@ -4208,6 +4232,9 @@
     },
     "duel_already_over": {
       "message": "Denne duellen er allerede over"
+    },
+    "invalid_progression_configuration": {
+      "message": "Progresjon krever positive poeng, et gyldig nullstillingsintervall og 1–720 timer."
     }
   },
   "issues": {

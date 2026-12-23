@@ -2026,7 +2026,7 @@ async def _async_register_services(hass: HomeAssistant) -> None:
                 vol.Optional(ATTR_PENALTY_DESCRIPTION, default=""): cv.string,
                 vol.Optional(ATTR_PENALTY_ICON, default="mdi:alert-circle-outline"): cv.string,
                 vol.Optional(ATTR_PENALTY_ASSIGNED_TO, default=[]): vol.All(cv.ensure_list, [cv.string]),
-                vol.Optional(ATTR_PENALTY_PROGRESSION_ENABLED, default=False): bool,
+                vol.Optional(ATTR_PENALTY_PROGRESSION_ENABLED, default=False): cv.boolean,
                 vol.Optional(ATTR_PENALTY_PROGRESSION_WINDOW_TYPE, default="daily"): vol.In(("daily", "rolling")),
                 vol.Optional(ATTR_PENALTY_PROGRESSION_WINDOW_HOURS, default=24): vol.All(
                     whole_number, vol.Range(min=1, max=720)
@@ -2047,7 +2047,7 @@ async def _async_register_services(hass: HomeAssistant) -> None:
                 vol.Optional(ATTR_PENALTY_DESCRIPTION): cv.string,
                 vol.Optional(ATTR_PENALTY_ICON): cv.string,
                 vol.Optional(ATTR_PENALTY_ASSIGNED_TO): vol.All(cv.ensure_list, [cv.string]),
-                vol.Optional(ATTR_PENALTY_PROGRESSION_ENABLED): bool,
+                vol.Optional(ATTR_PENALTY_PROGRESSION_ENABLED): cv.boolean,
                 vol.Optional(ATTR_PENALTY_PROGRESSION_WINDOW_TYPE): vol.In(("daily", "rolling")),
                 vol.Optional(ATTR_PENALTY_PROGRESSION_WINDOW_HOURS): vol.All(whole_number, vol.Range(min=1, max=720)),
             }

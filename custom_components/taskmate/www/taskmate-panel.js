@@ -652,6 +652,7 @@ class TaskMatePanel extends HTMLElement {
     if (!this._rendered || !this.querySelector(".tm-shell")) this._render();
   }
   disconnectedCallback() {
+    this._pendingApplyDialog = null;
     this.removeEventListener("focusin", this._onFocusIn);
     this.removeEventListener("click", this._onClick);
     this.removeEventListener("dblclick", this._onDblClick);
@@ -1020,6 +1021,7 @@ class TaskMatePanel extends HTMLElement {
 
   _closeDialog(force = false) {
     if (!force && !this._mayLeaveDialog()) return;
+    this._pendingApplyDialog = null;
     this._stagePop = null;
     this._dialog = null;
     this._dialogInitialHash = null;
@@ -1028,8 +1030,12 @@ class TaskMatePanel extends HTMLElement {
 
   // Going to another page takes the editor with it.
   _leaveDialogForNav() {
-    if (!this._dialog) return true;
+    if (!this._dialog) {
+      this._pendingApplyDialog = null;
+      return true;
+    }
     if (!this._mayLeaveDialog()) return false;
+    this._pendingApplyDialog = null;
     this._dialog = null;
     this._dialogInitialHash = null;
     return true;
@@ -1039,6 +1045,7 @@ class TaskMatePanel extends HTMLElement {
   // open another item, or another page, with an editor still open.
   _openDialog(d) {
     if (!this._mayLeaveDialog()) return;
+    this._pendingApplyDialog = null;
     this._dialog = d;
     this._dialogInitialHash = this._hashDialog();
     this._render();
@@ -4371,7 +4378,22 @@ class TaskMatePanel extends HTMLElement {
     this._showToast("ok", this._t(`panel.toast_${wasAdd ? "added" : "updated"}_${kind}`));
   }
 
-  _openApplyDialog(kind, id) {
+  async _openApplyDialog(kind, id) {
+    const request = {};
+    this._pendingApplyDialog = request;
+    if (kind === "penalty") {
+      try {
+        const state = await this._hass.callWS({ type: "taskmate/get_state" });
+        if (this._pendingApplyDialog !== request) return;
+        this._state = state;
+      } catch (err) {
+        if (this._pendingApplyDialog !== request) return;
+        this._pendingApplyDialog = null;
+        this._showToast("err", this._t("panel.toast_apply_failed", { error: this._errText(err) || String(err) }));
+        return;
+      }
+    }
+    this._pendingApplyDialog = null;
     const item = ((kind === "penalty" ? this._state.penalties : this._state.bonuses) || []).find(x => x.id === id);
     if (!item) return;
     this._openDialog({ kind: `apply-${kind}`, mode: "apply", data: { id, item } });
@@ -4383,6 +4405,38 @@ class TaskMatePanel extends HTMLElement {
     const wsType = kind === "penalty" ? "taskmate/apply_penalty" : "taskmate/apply_bonus";
     const idField = `${kind}_id`;
     try {
+      if (kind === "penalty" && this._dialog?.kind === "apply-penalty") {
+        const dialog = this._dialog;
+        const previousItem = dialog.data.item;
+        const previousChild = (this._state.children || []).find(c => c.id === child_id);
+        const previousQuote = (previousChild?.penalty_previews || []).find(p => p.penalty_id === id);
+        let fresh;
+        try {
+          fresh = await this._hass.callWS({ type: "taskmate/get_state" });
+        } catch (err) {
+          this._showToast("err", this._t("panel.toast_apply_failed", { error: this._errText(err) || String(err) }));
+          return;
+        }
+        if (this._dialog !== dialog) return;
+        const item = (fresh.penalties || []).find(p => p.id === id);
+        const child = (fresh.children || []).find(c => c.id === child_id);
+        this._state = fresh;
+        if (!item || !child || (item.assigned_to?.length && !item.assigned_to.includes(child_id))) {
+          this._closeDialog(true);
+          this._showToast("err", this._t("panel.penalty_no_eligible"));
+          return;
+        }
+        const quote = (child.penalty_previews || []).find(p => p.penalty_id === id);
+        dialog.data.item = item;
+        this._dialogInitialHash = this._hashDialog();
+        if (item.name !== previousItem.name ||
+            (quote?.next_points ?? item.points) !== (previousQuote?.next_points ?? previousItem.points) ||
+            !!quote?.warning_only !== !!previousQuote?.warning_only) {
+          this._render();
+          this._showToast("ok", `${this._t("panel.toast_updated_penalty")}. ${this._t("panel.payout_pick_child")}`);
+          return;
+        }
+      }
       const { ok, err, res } = await this._callWS({ type: wsType, [idField]: id, child_id });
       if (!ok) { this._showToast("err", this._t("panel.toast_apply_failed", {error: err})); return; }
       this._closeDialog(true);
@@ -20520,8 +20574,10 @@ ${this._renderAiCheckSettings(s)}
                 ? (c.penalty_previews || []).find(p => p.penalty_id === item.id)
                 : null;
               const quote = preview
-                ? `${this._fmtNum(preview.next_points)}${preview.warning_only ? " • warning" : ""}${preview.count ? ` • ${preview.count}` : ""}${preview.expires_at ? ` • ${preview.expires_at}` : ""}`
-                : null;
+                ? (preview.warning_only
+                  ? this._t("panel.health_sev_warning")
+                  : `${this._fmtNum(preview.next_points)}${preview.count ? ` • ${preview.count}` : ""}${preview.expires_at ? ` • ${preview.expires_at}` : ""}`)
+                : (isPenalty ? this._fmtNum(item.points) : null);
               return `<button type="button" class="tm-btn" data-act="do-apply-${kind}" data-id="${this._esc(item.id)}" data-child="${this._esc(c.id)}">
                 ${this._esc(c.name)}${quote ? `<br><small>${this._esc(quote)}</small>` : ""}
               </button>`;

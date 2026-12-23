@@ -520,6 +520,18 @@
         "assigned_to": {
           "name": "Zugewiesen an",
           "description": "Liste der Kinder-IDs, für die diese Strafe gilt"
+        },
+        "progression_enabled": {
+          "name": "Progression aktivieren",
+          "description": "Steigt pro Wiederholung um 25 %; höchstens das 2,5-Fache der Basispunkte."
+        },
+        "progression_window_type": {
+          "name": "Rücksetzzeitraum",
+          "description": "Um Mitternacht / Nach Ablauf der Zeit"
+        },
+        "progression_window_hours": {
+          "name": "Stunden des Zeitraums",
+          "description": "1–720 Stunden"
         }
       }
     },
@@ -550,6 +562,18 @@
         "assigned_to": {
           "name": "Zugewiesen an",
           "description": "Neue Liste der Kinder-IDs"
+        },
+        "progression_enabled": {
+          "name": "Progression aktivieren",
+          "description": "Steigt pro Wiederholung um 25 %; höchstens das 2,5-Fache der Basispunkte."
+        },
+        "progression_window_type": {
+          "name": "Rücksetzzeitraum",
+          "description": "Um Mitternacht / Nach Ablauf der Zeit"
+        },
+        "progression_window_hours": {
+          "name": "Stunden des Zeitraums",
+          "description": "1–720 Stunden"
         }
       }
     },
@@ -4208,6 +4232,9 @@
     },
     "duel_already_over": {
       "message": "Dieses Duell ist schon beendet"
+    },
+    "invalid_progression_configuration": {
+      "message": "Die Progression erfordert positive Punkte, einen gültigen Rücksetzzeitraum und 1–720 Stunden."
     }
   },
   "issues": {

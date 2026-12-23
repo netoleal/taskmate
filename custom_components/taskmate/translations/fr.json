@@ -520,6 +520,18 @@
         "assigned_to": {
           "name": "Assignée à",
           "description": "Liste des IDs d'enfants concernés"
+        },
+        "progression_enabled": {
+          "name": "Activer la progression",
+          "description": "Augmente de 25 % à chaque répétition, jusqu’à 2,5× les points de base."
+        },
+        "progression_window_type": {
+          "name": "Période de réinitialisation",
+          "description": "À minuit / Après la durée écoulée"
+        },
+        "progression_window_hours": {
+          "name": "Durée en heures",
+          "description": "De 1 à 720 heures"
         }
       }
     },
@@ -550,6 +562,18 @@
         "assigned_to": {
           "name": "Assignée à",
           "description": "Nouvelle liste d'identifiants d'enfants"
+        },
+        "progression_enabled": {
+          "name": "Activer la progression",
+          "description": "Augmente de 25 % à chaque répétition, jusqu’à 2,5× les points de base."
+        },
+        "progression_window_type": {
+          "name": "Période de réinitialisation",
+          "description": "À minuit / Après la durée écoulée"
+        },
+        "progression_window_hours": {
+          "name": "Durée en heures",
+          "description": "De 1 à 720 heures"
         }
       }
     },
@@ -4208,6 +4232,9 @@
     },
     "duel_already_over": {
       "message": "Ce duel est déjà terminé"
+    },
+    "invalid_progression_configuration": {
+      "message": "La progression nécessite des points positifs, une période de réinitialisation valide et entre 1 et 720 heures."
     }
   },
   "issues": {

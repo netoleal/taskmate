@@ -520,6 +520,18 @@
         "assigned_to": {
           "name": "Voor wie",
           "description": "Lijst met kind-ID's voor wie deze puntenaftrek geldt"
+        },
+        "progression_enabled": {
+          "name": "Progressie inschakelen",
+          "description": "Verhoogt elke keer met 25%, tot maximaal 2,5× de basispunten."
+        },
+        "progression_window_type": {
+          "name": "Resetperiode",
+          "description": "Om middernacht / Na de ingestelde tijd"
+        },
+        "progression_window_hours": {
+          "name": "Uren in de periode",
+          "description": "1–720 uur"
         }
       }
     },
@@ -550,6 +562,18 @@
         "assigned_to": {
           "name": "Voor wie",
           "description": "Nieuwe lijst met kind-ID's"
+        },
+        "progression_enabled": {
+          "name": "Progressie inschakelen",
+          "description": "Verhoogt elke keer met 25%, tot maximaal 2,5× de basispunten."
+        },
+        "progression_window_type": {
+          "name": "Resetperiode",
+          "description": "Om middernacht / Na de ingestelde tijd"
+        },
+        "progression_window_hours": {
+          "name": "Uren in de periode",
+          "description": "1–720 uur"
         }
       }
     },
@@ -4208,6 +4232,9 @@
     },
     "duel_already_over": {
       "message": "Dit duel is al afgelopen"
+    },
+    "invalid_progression_configuration": {
+      "message": "Progressie vereist positieve punten, een geldig resetvenster en 1–720 uur."
     }
   },
   "issues": {

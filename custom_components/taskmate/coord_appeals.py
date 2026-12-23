@@ -82,6 +82,7 @@ class AppealsMixin:
                     and offer.get("transaction_id") == transaction_id
                 ):
                     return offer
+            return None
         for offer in self.storage.get_section("penalty_redemptions", list):
             if offer.get("child_id") != child_id or offer.get("penalty_name") != name:
                 continue
@@ -126,7 +127,7 @@ class AppealsMixin:
                 child_id,
                 name,
                 txn.created_at,
-                transaction_id=txn.id,
+                transaction_id=txn.id if (txn.reason_params or {}).get("penalty_id") else "",
             )
             if offer is not None and offer.get("status") == "redeemed":
                 continue
