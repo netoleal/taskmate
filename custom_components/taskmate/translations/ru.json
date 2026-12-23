@@ -520,6 +520,18 @@
         "assigned_to": {
           "name": "Для кого",
           "description": "Список ID детей, к которым применяется штраф"
+        },
+        "progression_enabled": {
+          "name": "Включить увеличение",
+          "description": "При каждом повторе увеличивается на 25%, максимум — 2,5× базовых баллов."
+        },
+        "progression_window_type": {
+          "name": "Период сброса",
+          "description": "В полночь / По истечении времени"
+        },
+        "progression_window_hours": {
+          "name": "Длительность (часы)",
+          "description": "От 1 до 720 часов"
         }
       }
     },
@@ -550,6 +562,18 @@
         "assigned_to": {
           "name": "Для кого",
           "description": "Новый список ID детей"
+        },
+        "progression_enabled": {
+          "name": "Включить увеличение",
+          "description": "При каждом повторе увеличивается на 25%, максимум — 2,5× базовых баллов."
+        },
+        "progression_window_type": {
+          "name": "Период сброса",
+          "description": "В полночь / По истечении времени"
+        },
+        "progression_window_hours": {
+          "name": "Длительность (часы)",
+          "description": "От 1 до 720 часов"
         }
       }
     },
@@ -4208,6 +4232,9 @@
     },
     "duel_already_over": {
       "message": "Эта дуэль уже закончилась"
+    },
+    "invalid_progression_configuration": {
+      "message": "Для прогрессии нужны положительные баллы, допустимый период сброса и от 1 до 720 часов."
     }
   },
   "issues": {

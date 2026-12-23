@@ -140,6 +140,7 @@ from .coord_teamwork import teamwork_config_error
 from .coordinator import TaskMateCoordinator
 from .errors import TaskMateError, error_translation, send_translated_error
 from .family_goal import include_adults_switched_on, includes_adults, start_family_goal
+from .family_services import whole_number
 from .family_style import FAMILY_STYLE_KEY, STYLE_HIDE_SCOPES, note_manual_change, switch_values
 from .models import (
     CHORE_STEP_NAME_MAX_LENGTH,
@@ -596,9 +597,14 @@ def _build_state_snapshot(coordinator: TaskMateCoordinator) -> dict[str, Any]:
             continue
         parent_completable[chore_id] = True
 
+    children = [
+        {**child, "penalty_previews": coordinator.penalty_previews_for_child(child["id"])}
+        for child in data.get("children", [])
+        if isinstance(child, dict)
+    ]
     return {
         "version": "2",
-        "children": list(data.get("children", [])),
+        "children": children,
         # Sign picture URLs so the panel's <img> loads — browsers do not
         # send the bearer token on image requests, so a bare URL 401s.
         "chores": [_chore_for_panel(coordinator, c) for c in data.get("chores", [])],
@@ -2230,17 +2236,24 @@ _REDEMPTION_SCHEMA = {
     vol.Optional("warn_first"): bool,
     vol.Optional("warning_reset"): vol.In(("daily", "weekly")),
 }
+_PROGRESSION_FIELDS = ("progression_enabled", "progression_window_type", "progression_window_hours")
+_PROGRESSION_SCHEMA = {
+    vol.Optional("progression_enabled"): bool,
+    vol.Optional("progression_window_type"): vol.In(("daily", "rolling")),
+    vol.Optional("progression_window_hours"): vol.All(whole_number, vol.Range(min=1, max=720)),
+}
 
 
 @websocket_api.websocket_command(
     {
         vol.Required("type"): WS_ADD_PENALTY,
         vol.Required("name"): vol.All(str, vol.Length(min=1, max=200)),
-        vol.Required("points"): vol.All(int, vol.Range(min=1)),
+        vol.Required("points"): vol.All(whole_number, vol.Range(min=0)),
         vol.Optional("description", default=""): str,
         vol.Optional("icon", default="mdi:alert-circle-outline"): str,
         vol.Optional("assigned_to", default=[]): [str],
         **_REDEMPTION_SCHEMA,
+        **_PROGRESSION_SCHEMA,
     }
 )
 @websocket_api.async_response
@@ -2252,12 +2265,9 @@ async def _ws_add_penalty(hass, connection, msg, coordinator):
         description=msg.get("description", ""),
         icon=msg.get("icon", "mdi:alert-circle-outline"),
         assigned_to=list(msg.get("assigned_to", []) or []),
+        **{k: msg[k] for k in _REDEMPTION_FIELDS if k in msg},
+        **{k: msg[k] for k in _PROGRESSION_FIELDS if k in msg},
     )
-    if any(k in msg for k in _REDEMPTION_FIELDS):
-        for k in _REDEMPTION_FIELDS:
-            if k in msg:
-                setattr(pen, k, msg[k])
-        await coordinator.async_update_penalty(pen)
     connection.send_result(msg["id"], {"id": pen.id})
 
 
@@ -2266,11 +2276,12 @@ async def _ws_add_penalty(hass, connection, msg, coordinator):
         vol.Required("type"): WS_UPDATE_PENALTY,
         vol.Required("penalty_id"): str,
         vol.Optional("name"): vol.All(str, vol.Length(min=1, max=200)),
-        vol.Optional("points"): vol.All(int, vol.Range(min=1)),
+        vol.Optional("points"): vol.All(whole_number, vol.Range(min=0)),
         vol.Optional("description"): str,
         vol.Optional("icon"): str,
         vol.Optional("assigned_to"): [str],
         **_REDEMPTION_SCHEMA,
+        **_PROGRESSION_SCHEMA,
     }
 )
 @websocket_api.async_response
@@ -2280,7 +2291,7 @@ async def _ws_update_penalty(hass, connection, msg, coordinator):
     if not existing:
         send_translated_error(connection, msg["id"], "not_found", "penalty_not_found", penalty_id=msg["penalty_id"])
         return
-    for k in ("name", "points", "description", "icon", "assigned_to", *_REDEMPTION_FIELDS):
+    for k in ("name", "points", "description", "icon", "assigned_to", *_REDEMPTION_FIELDS, *_PROGRESSION_FIELDS):
         if k in msg:
             val = msg[k]
             if k == "name" and val:

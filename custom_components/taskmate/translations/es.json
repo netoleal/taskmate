@@ -520,6 +520,18 @@
         "assigned_to": {
           "name": "Asignada a",
           "description": "Lista de ID de niños a los que se aplica esta penalización"
+        },
+        "progression_enabled": {
+          "name": "Activar progresión",
+          "description": "Aumenta un 25 % por repetición, hasta 2,5× los puntos base."
+        },
+        "progression_window_type": {
+          "name": "Ventana de reinicio",
+          "description": "A medianoche / Tras el tiempo transcurrido"
+        },
+        "progression_window_hours": {
+          "name": "Horas de la ventana",
+          "description": "De 1 a 720 horas"
         }
       }
     },
@@ -550,6 +562,18 @@
         "assigned_to": {
           "name": "Asignada a",
           "description": "Nueva lista de ID de niños"
+        },
+        "progression_enabled": {
+          "name": "Activar progresión",
+          "description": "Aumenta un 25 % por repetición, hasta 2,5× los puntos base."
+        },
+        "progression_window_type": {
+          "name": "Ventana de reinicio",
+          "description": "A medianoche / Tras el tiempo transcurrido"
+        },
+        "progression_window_hours": {
+          "name": "Horas de la ventana",
+          "description": "De 1 a 720 horas"
         }
       }
     },
@@ -4208,6 +4232,9 @@
     },
     "duel_already_over": {
       "message": "Este duelo ya ha terminado"
+    },
+    "invalid_progression_configuration": {
+      "message": "La progresión requiere puntos positivos, una ventana de reinicio válida y entre 1 y 720 horas."
     }
   },
   "issues": {

@@ -520,6 +520,18 @@
         "assigned_to": {
           "name": "Assegnata a",
           "description": "Elenco degli ID bambino a cui si applica questa penalità"
+        },
+        "progression_enabled": {
+          "name": "Attiva la progressione",
+          "description": "Aumenta del 25% a ogni ripetizione, fino a 2,5× i punti base."
+        },
+        "progression_window_type": {
+          "name": "Intervallo di reset",
+          "description": "A mezzanotte / Dopo il tempo trascorso"
+        },
+        "progression_window_hours": {
+          "name": "Ore dell’intervallo",
+          "description": "Da 1 a 720 ore"
         }
       }
     },
@@ -550,6 +562,18 @@
         "assigned_to": {
           "name": "Assegnata a",
           "description": "Nuovo elenco di ID bambino"
+        },
+        "progression_enabled": {
+          "name": "Attiva la progressione",
+          "description": "Aumenta del 25% a ogni ripetizione, fino a 2,5× i punti base."
+        },
+        "progression_window_type": {
+          "name": "Intervallo di reset",
+          "description": "A mezzanotte / Dopo il tempo trascorso"
+        },
+        "progression_window_hours": {
+          "name": "Ore dell’intervallo",
+          "description": "Da 1 a 720 ore"
         }
       }
     },
@@ -4208,6 +4232,9 @@
     },
     "duel_already_over": {
       "message": "Questo duello è già finito"
+    },
+    "invalid_progression_configuration": {
+      "message": "La progressione richiede punti positivi, un intervallo di ripristino valido e da 1 a 720 ore."
     }
   },
   "issues": {

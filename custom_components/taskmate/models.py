@@ -2178,15 +2178,43 @@ class Penalty:
     warn_first: bool = False
     warning_reset: str = "daily"
     id: str = field(default_factory=generate_id)
+    progression_enabled: bool = False
+    progression_window_type: str = "daily"
+    progression_window_hours: int = 24
+
+    def validate_progression(self) -> None:
+        """Validate the authoritative progression policy before a write."""
+        if type(self.progression_enabled) is not bool:
+            raise TaskMateError("invalid_progression_configuration")
+        if self.progression_window_type not in ("daily", "rolling"):
+            raise TaskMateError("invalid_progression_configuration")
+        if self.progression_enabled:
+            if type(self.points) is not int or self.points <= 0:
+                raise TaskMateError("invalid_progression_configuration")
+            if self.progression_window_type == "rolling":
+                if type(self.progression_window_hours) is not int or not 1 <= self.progression_window_hours <= 720:
+                    raise TaskMateError("invalid_progression_configuration")
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Penalty":
         """Create a Penalty from a dictionary."""
+        points = max(0, int(data.get("points", 0) or 0))
+        progression_enabled = data.get("progression_enabled") is True
+        progression_window_type = data.get("progression_window_type", "daily")
+        if progression_window_type not in ("daily", "rolling"):
+            progression_enabled = False
+            progression_window_type = "daily"
+        raw_hours = data.get("progression_window_hours", 24)
+        if type(raw_hours) is not int or not 1 <= raw_hours <= 720:
+            progression_enabled = False
+            raw_hours = 24
+        if points <= 0:
+            progression_enabled = False
         return cls(
             id=data.get("id") or generate_id(),
             name=data.get("name", ""),
             # Always positive — a negative value would *grant* points on use
-            points=max(0, int(data.get("points", 0) or 0)),
+            points=points,
             description=data.get("description", ""),
             icon=data.get("icon", "mdi:alert-circle-outline"),
             assigned_to=list(data.get("assigned_to", [])),
@@ -2195,6 +2223,9 @@ class Penalty:
             redemption_days=_clamp_int(data.get("redemption_days", 1), 1, 7),
             warn_first=data.get("warn_first") is True,
             warning_reset="weekly" if data.get("warning_reset") == "weekly" else "daily",
+            progression_enabled=progression_enabled,
+            progression_window_type=progression_window_type,
+            progression_window_hours=raw_hours,
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -2211,6 +2242,9 @@ class Penalty:
             "redemption_days": self.redemption_days,
             "warn_first": self.warn_first,
             "warning_reset": self.warning_reset,
+            "progression_enabled": self.progression_enabled,
+            "progression_window_type": self.progression_window_type,
+            "progression_window_hours": self.progression_window_hours,
         }
 
 

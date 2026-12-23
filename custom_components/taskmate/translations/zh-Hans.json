@@ -520,6 +520,18 @@
         "assigned_to": {
           "name": "分配给",
           "description": "此扣分项适用的孩子 ID 列表"
+        },
+        "progression_enabled": {
+          "name": "启用递增",
+          "description": "每次重复增加 25%，最高为基础积分的 2.5 倍。"
+        },
+        "progression_window_type": {
+          "name": "重置周期",
+          "description": "午夜时 / 经过设定时间后"
+        },
+        "progression_window_hours": {
+          "name": "周期小时数",
+          "description": "1–720 小时"
         }
       }
     },
@@ -550,6 +562,18 @@
         "assigned_to": {
           "name": "分配给",
           "description": "新的孩子 ID 列表"
+        },
+        "progression_enabled": {
+          "name": "启用递增",
+          "description": "每次重复增加 25%，最高为基础积分的 2.5 倍。"
+        },
+        "progression_window_type": {
+          "name": "重置周期",
+          "description": "午夜时 / 经过设定时间后"
+        },
+        "progression_window_hours": {
+          "name": "周期小时数",
+          "description": "1–720 小时"
         }
       }
     },
@@ -4208,6 +4232,9 @@
     },
     "duel_already_over": {
       "message": "这场对决已经结束"
+    },
+    "invalid_progression_configuration": {
+      "message": "递增处罚需要正数积分、有效的重置周期以及 1–720 小时。"
     }
   },
   "issues": {

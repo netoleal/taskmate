@@ -520,6 +520,18 @@
         "assigned_to": {
           "name": "Tilldelat",
           "description": "Lista med barn-ID:n som avdraget gäller"
+        },
+        "progression_enabled": {
+          "name": "Aktivera progression",
+          "description": "Ökar med 25 % varje gång, högst 2,5× grundpoängen."
+        },
+        "progression_window_type": {
+          "name": "Återställningsfönster",
+          "description": "Vid midnatt / Efter den inställda tiden"
+        },
+        "progression_window_hours": {
+          "name": "Timmar i fönstret",
+          "description": "1–720 timmar"
         }
       }
     },
@@ -550,6 +562,18 @@
         "assigned_to": {
           "name": "Tilldelat",
           "description": "Ny lista med barn-ID:n"
+        },
+        "progression_enabled": {
+          "name": "Aktivera progression",
+          "description": "Ökar med 25 % varje gång, högst 2,5× grundpoängen."
+        },
+        "progression_window_type": {
+          "name": "Återställningsfönster",
+          "description": "Vid midnatt / Efter den inställda tiden"
+        },
+        "progression_window_hours": {
+          "name": "Timmar i fönstret",
+          "description": "1–720 timmar"
         }
       }
     },
@@ -4208,6 +4232,9 @@
     },
     "duel_already_over": {
       "message": "Den här duellen är redan slut"
+    },
+    "invalid_progression_configuration": {
+      "message": "Progression kräver positiva poäng, ett giltigt återställningsintervall och 1–720 timmar."
     }
   },
   "issues": {

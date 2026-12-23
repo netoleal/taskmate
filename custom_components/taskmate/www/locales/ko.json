@@ -6072,5 +6072,14 @@
   "skills.error.entity_required": "엔티티를 지정해 주세요",
   "skills.editor.title": "제목",
   "skills.card_description": "아이의 스킬: 각 스킬의 레벨, 다음 레벨까지의 진행 상황, 아직 잠긴 집안일",
-  "skills.card_name": "TaskMate 스킬"
+  "skills.card_name": "TaskMate 스킬",
+  "panel.penalty_progression_title": "누적 페널티",
+  "panel.penalty_progression_enable": "누적 증가 사용",
+  "panel.penalty_progression_hint": "반복할 때마다 25%씩 증가하며 기본 포인트의 2.5배까지 적용됩니다.",
+  "panel.penalty_progression_window": "초기화 기간",
+  "panel.penalty_progression_daily": "자정",
+  "panel.penalty_progression_rolling": "설정한 시간 경과 후",
+  "panel.penalty_progression_hours": "시간 단위",
+  "panel.penalty_progression_hours_hint": "1~720시간",
+  "penalties.toast_processed": "페널티가 처리되었습니다"
 }

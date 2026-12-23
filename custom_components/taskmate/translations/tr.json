@@ -520,6 +520,18 @@
         "assigned_to": {
           "name": "Atanan",
           "description": "Bu cezanın uygulandığı çocuk kimliklerinin listesi"
+        },
+        "progression_enabled": {
+          "name": "Artışı etkinleştir",
+          "description": "Her tekrarda %25 artar; temel puanın en fazla 2,5 katı olur."
+        },
+        "progression_window_type": {
+          "name": "Sıfırlama aralığı",
+          "description": "Gece yarısında / Belirlenen süre sonunda"
+        },
+        "progression_window_hours": {
+          "name": "Aralık (saat)",
+          "description": "1–720 saat"
         }
       }
     },
@@ -550,6 +562,18 @@
         "assigned_to": {
           "name": "Atanan",
           "description": "Yeni çocuk kimlikleri listesi"
+        },
+        "progression_enabled": {
+          "name": "Artışı etkinleştir",
+          "description": "Her tekrarda %25 artar; temel puanın en fazla 2,5 katı olur."
+        },
+        "progression_window_type": {
+          "name": "Sıfırlama aralığı",
+          "description": "Gece yarısında / Belirlenen süre sonunda"
+        },
+        "progression_window_hours": {
+          "name": "Aralık (saat)",
+          "description": "1–720 saat"
         }
       }
     },
@@ -4208,6 +4232,9 @@
     },
     "duel_already_over": {
       "message": "Bu düello zaten bitti"
+    },
+    "invalid_progression_configuration": {
+      "message": "Artış için pozitif puan, geçerli bir sıfırlama aralığı ve 1–720 saat gerekir."
     }
   },
   "issues": {

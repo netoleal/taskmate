@@ -381,6 +381,7 @@ def _build_children_summary(coordinator: TaskMateCoordinator, common: dict) -> l
                 **({"praise": pr} if (pr := praise.get(c.id)) else {}),
                 # Warning first: penalties this child has had their warning for.
                 **({"penalty_warnings": pw} if (pw := coordinator.penalty_warnings_for_child(c.id)) else {}),
+                "penalty_previews": coordinator.penalty_previews_for_child(c.id),
                 # Sibling checks: siblings' chores this child is asked to check.
                 **(
                     {"sibling_checks": sc}
@@ -1542,7 +1543,23 @@ class TaskMateOverallStatsSensor(_CachedAttrsSensor):
         # data the cache is keyed on.
         entity_map = self._entity_map()
         self._published_entity_map = entity_map
-        return {**super().extra_state_attributes, **entity_map}
+        attrs = super().extra_state_attributes
+        return {
+            **attrs,
+            **entity_map,
+            "children": [
+                {
+                    **{key: value for key, value in child.items() if key != "penalty_warnings"},
+                    "penalty_previews": self.coordinator.penalty_previews_for_child(child["id"]),
+                    **(
+                        {"penalty_warnings": warnings}
+                        if (warnings := self.coordinator.penalty_warnings_for_child(child["id"]))
+                        else {}
+                    ),
+                }
+                for child in attrs.get("children", [])
+            ],
+        }
 
     @property
     def native_value(self) -> int:

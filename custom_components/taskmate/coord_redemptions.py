@@ -52,7 +52,9 @@ class RedemptionsMixin:
                 return offer
         return None
 
-    def _create_redemption_offer(self, penalty, child, deducted: int) -> dict[str, Any] | None:
+    def _create_redemption_offer(
+        self, penalty, child, deducted: int, *, transaction_id: str = ""
+    ) -> dict[str, Any] | None:
         chore_id = getattr(penalty, "redemption_chore_id", "") or ""
         chore = self.get_chore(chore_id) if chore_id else None
         if chore is None or deducted <= 0:
@@ -73,6 +75,8 @@ class RedemptionsMixin:
             "expires": (today + timedelta(days=days - 1)).isoformat(),
             "status": "open",
         }
+        if transaction_id:
+            offer["transaction_id"] = transaction_id
         offers = self._redemptions()
         offers.append(offer)
         # Open offers and redeemed ones (an undo reopens those) are never trimmed.
@@ -124,7 +128,14 @@ class RedemptionsMixin:
             },
         )
 
-    def _settle_offer_for_undone_penalty(self, child_id: str, penalty_name: str, at) -> None:
+    def _settle_offer_for_undone_penalty(
+        self,
+        child_id: str,
+        penalty_name: str,
+        at,
+        *,
+        transaction_id: str = "",
+    ) -> None:
         """Taking a penalty back closes the make-it-right offer it opened.
 
         An open offer is cancelled: the penalty it would have earned back no
@@ -133,7 +144,12 @@ class RedemptionsMixin:
         chore, and undoing the penalty as well would hand them over twice.
         Shared by the admin undo and an overturned appeal.
         """
-        offer = self._penalty_offer(child_id, penalty_name, at)
+        offer = self._penalty_offer(
+            child_id,
+            penalty_name,
+            at,
+            transaction_id=transaction_id,
+        )
         if offer is None:
             return
         if offer.get("status") == "redeemed":

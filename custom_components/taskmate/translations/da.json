@@ -520,6 +520,18 @@
         "assigned_to": {
           "name": "Tildelt til",
           "description": "Liste over barn-ID'er, straffen gælder for"
+        },
+        "progression_enabled": {
+          "name": "Aktivér progression",
+          "description": "Stiger med 25 % pr. gentagelse; maks. 2,5× basispointene."
+        },
+        "progression_window_type": {
+          "name": "Nulstillingsperiode",
+          "description": "Ved midnat / Efter den angivne tid"
+        },
+        "progression_window_hours": {
+          "name": "Timer i perioden",
+          "description": "1–720 timer"
         }
       }
     },
@@ -550,6 +562,18 @@
         "assigned_to": {
           "name": "Tildelt til",
           "description": "Ny liste over barn-ID'er"
+        },
+        "progression_enabled": {
+          "name": "Aktivér progression",
+          "description": "Stiger med 25 % pr. gentagelse; maks. 2,5× basispointene."
+        },
+        "progression_window_type": {
+          "name": "Nulstillingsperiode",
+          "description": "Ved midnat / Efter den angivne tid"
+        },
+        "progression_window_hours": {
+          "name": "Timer i perioden",
+          "description": "1–720 timer"
         }
       }
     },
@@ -4208,6 +4232,9 @@
     },
     "duel_already_over": {
       "message": "Denne duel er allerede slut"
+    },
+    "invalid_progression_configuration": {
+      "message": "Progression kræver positive point, et gyldigt nulstillingsinterval og 1–720 timer."
     }
   },
   "issues": {

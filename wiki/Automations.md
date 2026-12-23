@@ -87,7 +87,7 @@ TaskMate fires Home Assistant bus events for most state changes. Trigger your ow
 
 | Event | Data fields |
 |-------|-------------|
-| `taskmate_penalty_applied` | `child_id`, `child_name`, `penalty_id`, `penalty_name`, `points`, `timestamp` |
+| `taskmate_penalty_applied` | `child_id`, `child_name`, `penalty_id`, `penalty_name`, `points` (actual points deducted), `timestamp` |
 | `taskmate_bonus_applied` | `child_id`, `child_name`, `bonus_id`, `bonus_name`, `points`, `timestamp` |
 | `taskmate_points_gifted` | `from_child_id`, `from_child_name`, `to_child_id`, `to_child_name`, `points`, `timestamp` |
 | `taskmate_points_decay` | `child_id`, `child_name`, `points`, `timestamp` |

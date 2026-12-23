@@ -520,6 +520,18 @@
         "assigned_to": {
           "name": "대상",
           "description": "이 벌점을 적용할 아이 ID 목록"
+        },
+        "progression_enabled": {
+          "name": "누적 증가 사용",
+          "description": "반복할 때마다 25%씩 증가하며 기본 포인트의 2.5배까지 적용됩니다."
+        },
+        "progression_window_type": {
+          "name": "초기화 기간",
+          "description": "자정 / 설정한 시간 경과 후"
+        },
+        "progression_window_hours": {
+          "name": "시간 단위",
+          "description": "1~720시간"
         }
       }
     },
@@ -550,6 +562,18 @@
         "assigned_to": {
           "name": "대상",
           "description": "새 아이 ID 목록"
+        },
+        "progression_enabled": {
+          "name": "누적 증가 사용",
+          "description": "반복할 때마다 25%씩 증가하며 기본 포인트의 2.5배까지 적용됩니다."
+        },
+        "progression_window_type": {
+          "name": "초기화 기간",
+          "description": "자정 / 설정한 시간 경과 후"
+        },
+        "progression_window_hours": {
+          "name": "시간 단위",
+          "description": "1~720시간"
         }
       }
     },
@@ -4208,6 +4232,9 @@
     },
     "duel_already_over": {
       "message": "이 대결은 이미 끝났어요"
+    },
+    "invalid_progression_configuration": {
+      "message": "누진을 사용하려면 양수 포인트, 유효한 초기화 기간 및 1~720시간이 필요합니다."
     }
   },
   "issues": {

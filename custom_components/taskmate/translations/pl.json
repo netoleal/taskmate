@@ -520,6 +520,18 @@
         "assigned_to": {
           "name": "Przypisana do",
           "description": "Lista ID dzieci, których dotyczy kara"
+        },
+        "progression_enabled": {
+          "name": "Włącz narastanie",
+          "description": "Wzrasta o 25% przy każdym powtórzeniu, maksymalnie do 2,5× bazowej liczby punktów."
+        },
+        "progression_window_type": {
+          "name": "Okres resetowania",
+          "description": "O północy / Po upływie ustawionego czasu"
+        },
+        "progression_window_hours": {
+          "name": "Liczba godzin",
+          "description": "1–720 godzin"
         }
       }
     },
@@ -550,6 +562,18 @@
         "assigned_to": {
           "name": "Przypisana do",
           "description": "Nowa lista ID dzieci"
+        },
+        "progression_enabled": {
+          "name": "Włącz narastanie",
+          "description": "Wzrasta o 25% przy każdym powtórzeniu, maksymalnie do 2,5× bazowej liczby punktów."
+        },
+        "progression_window_type": {
+          "name": "Okres resetowania",
+          "description": "O północy / Po upływie ustawionego czasu"
+        },
+        "progression_window_hours": {
+          "name": "Liczba godzin",
+          "description": "1–720 godzin"
         }
       }
     },
@@ -4208,6 +4232,9 @@
     },
     "duel_already_over": {
       "message": "Ten pojedynek już się zakończył"
+    },
+    "invalid_progression_configuration": {
+      "message": "Progresja wymaga dodatnich punktów, prawidłowego okresu resetowania i od 1 do 720 godzin."
     }
   },
   "issues": {

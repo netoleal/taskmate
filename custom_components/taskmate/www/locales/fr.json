@@ -6072,5 +6072,14 @@
   "skills.error.entity_required": "Veuillez définir une entité",
   "skills.editor.title": "Titre",
   "skills.card_description": "Les compétences d'un enfant : le niveau de chacune, la progression vers le suivant et les tâches encore verrouillées",
-  "skills.card_name": "Compétences TaskMate"
+  "skills.card_name": "Compétences TaskMate",
+  "panel.penalty_progression_title": "Pénalité progressive",
+  "panel.penalty_progression_enable": "Activer la progression",
+  "panel.penalty_progression_hint": "Augmente de 25 % à chaque répétition, jusqu’à 2,5× les points de base.",
+  "panel.penalty_progression_window": "Période de réinitialisation",
+  "panel.penalty_progression_daily": "À minuit",
+  "panel.penalty_progression_rolling": "Après la durée écoulée",
+  "panel.penalty_progression_hours": "Durée en heures",
+  "panel.penalty_progression_hours_hint": "De 1 à 720 heures",
+  "penalties.toast_processed": "Pénalité traitée"
 }

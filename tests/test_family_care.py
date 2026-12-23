@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -198,6 +199,40 @@ class TestMakeItRight:
             offers = coord.open_redemptions(kid.id)
         assert storage.get_child(kid.id).points == 30
         assert len(offers) == 1 and offers[0]["points"] == 5 and offers[0]["chore_id"] == chore.id
+
+    def test_undo_during_penalty_application_leaves_no_open_offer(self):
+        coord, storage, mod, kid, chore = _family()
+        kid.points = 40
+        storage.update_child(kid)
+        penalty = Penalty(name="Slammed the door", points=10, redemption_chore_id=chore.id)
+        storage.add_penalty(penalty)
+
+        async def apply_and_undo():
+            refresh_started = asyncio.Event()
+            resume_refresh = asyncio.Event()
+            refresh_calls = 0
+
+            async def refresh():
+                nonlocal refresh_calls
+                refresh_calls += 1
+                if refresh_calls == 1:
+                    refresh_started.set()
+                    await resume_refresh.wait()
+
+            coord.async_refresh = AsyncMock(side_effect=refresh)
+            applying = asyncio.create_task(coord.async_apply_penalty(penalty.id, kid.id))
+            await refresh_started.wait()
+            transaction = storage.get_points_transactions()[-1]
+            await coord.async_undo_transaction(transaction.id)
+            resume_refresh.set()
+            await applying
+
+        red = "custom_components.taskmate.coord_redemptions.dt_util"
+        with _at(mod), patch(f"{red}.now", return_value=_now()), patch(f"{red}.as_local", side_effect=lambda d: d):
+            run(apply_and_undo())
+            assert coord.open_redemptions(kid.id) == []
+        assert storage.get_child(kid.id).points == 40
+        assert storage.get_points_transactions() == []
 
     def test_offer_makes_an_unscheduled_chore_doable(self):
         coord, storage, mod, kid, chore, red = self._penalised(due_days=["sunday"])

@@ -520,6 +520,18 @@
         "assigned_to": {
           "name": "Призначено",
           "description": "Список ID дітей, яких стосується цей штраф"
+        },
+        "progression_enabled": {
+          "name": "Увімкнути збільшення",
+          "description": "Збільшується на 25% за кожне повторення, максимум — 2,5× базових балів."
+        },
+        "progression_window_type": {
+          "name": "Період скидання",
+          "description": "Опівночі / Після спливу часу"
+        },
+        "progression_window_hours": {
+          "name": "Тривалість (години)",
+          "description": "Від 1 до 720 годин"
         }
       }
     },
@@ -550,6 +562,18 @@
         "assigned_to": {
           "name": "Призначено",
           "description": "Новий список ID дітей"
+        },
+        "progression_enabled": {
+          "name": "Увімкнути збільшення",
+          "description": "Збільшується на 25% за кожне повторення, максимум — 2,5× базових балів."
+        },
+        "progression_window_type": {
+          "name": "Період скидання",
+          "description": "Опівночі / Після спливу часу"
+        },
+        "progression_window_hours": {
+          "name": "Тривалість (години)",
+          "description": "Від 1 до 720 годин"
         }
       }
     },
@@ -4208,6 +4232,9 @@
     },
     "duel_already_over": {
       "message": "Ця дуель уже завершилася"
+    },
+    "invalid_progression_configuration": {
+      "message": "Для прогресії потрібні додатні бали, допустимий період скидання та від 1 до 720 годин."
     }
   },
   "issues": {

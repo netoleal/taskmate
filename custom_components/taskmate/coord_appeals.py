@@ -65,10 +65,28 @@ class AppealsMixin:
     def _appealed_targets(self) -> set[str]:
         return {a.get("target_id") for a in self._appeals()}
 
-    def _penalty_offer(self, child_id: str, name: str, at: datetime) -> dict[str, Any] | None:
+    def _penalty_offer(
+        self,
+        child_id: str,
+        name: str,
+        at: datetime,
+        *,
+        transaction_id: str = "",
+    ) -> dict[str, Any] | None:
         """The make-it-right offer that penalty transaction created, if any."""
+        if transaction_id:
+            for offer in self.storage.get_section("penalty_redemptions", list):
+                if (
+                    offer.get("child_id") == child_id
+                    and offer.get("penalty_name") == name
+                    and offer.get("transaction_id") == transaction_id
+                ):
+                    return offer
+            return None
         for offer in self.storage.get_section("penalty_redemptions", list):
             if offer.get("child_id") != child_id or offer.get("penalty_name") != name:
+                continue
+            if offer.get("transaction_id"):
                 continue
             created = _when(offer.get("created_at"))
             if created is not None and abs(created - at) <= _OFFER_MATCH:
@@ -105,7 +123,12 @@ class AppealsMixin:
             if txn.created_at < cutoff or txn.id in taken:
                 continue
             name = txn.reason[len(_PENALTY_PREFIX) :]
-            offer = self._penalty_offer(child_id, name, txn.created_at)
+            offer = self._penalty_offer(
+                child_id,
+                name,
+                txn.created_at,
+                transaction_id=txn.id if (txn.reason_params or {}).get("penalty_id") else "",
+            )
             if offer is not None and offer.get("status") == "redeemed":
                 continue
             out.append(

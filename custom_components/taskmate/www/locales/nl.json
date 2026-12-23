@@ -6072,5 +6072,14 @@
   "skills.error.entity_required": "Kies eerst een entiteit",
   "skills.editor.title": "Titel",
   "skills.card_description": "De vaardigheden van een kind: het niveau van elke, de voortgang naar het volgende en taken die nog op slot zitten",
-  "skills.card_name": "TaskMate Vaardigheden"
+  "skills.card_name": "TaskMate Vaardigheden",
+  "panel.penalty_progression_title": "Progressieve straf",
+  "panel.penalty_progression_enable": "Progressie inschakelen",
+  "panel.penalty_progression_hint": "Verhoogt elke keer met 25%, tot maximaal 2,5× de basispunten.",
+  "panel.penalty_progression_window": "Resetperiode",
+  "panel.penalty_progression_daily": "Om middernacht",
+  "panel.penalty_progression_rolling": "Na de ingestelde tijd",
+  "panel.penalty_progression_hours": "Uren in de periode",
+  "panel.penalty_progression_hours_hint": "1–720 uur",
+  "penalties.toast_processed": "Straf verwerkt"
 }

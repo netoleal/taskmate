@@ -6072,5 +6072,14 @@
   "skills.error.entity_required": "Define una entidad",
   "skills.editor.title": "Título",
   "skills.card_description": "Las habilidades de un niño: el nivel en cada una, el progreso hacia el siguiente y las tareas aún bloqueadas",
-  "skills.card_name": "TaskMate Habilidades"
+  "skills.card_name": "TaskMate Habilidades",
+  "panel.penalty_progression_title": "Penalización progresiva",
+  "panel.penalty_progression_enable": "Activar progresión",
+  "panel.penalty_progression_hint": "Aumenta un 25 % por repetición, hasta 2,5× los puntos base.",
+  "panel.penalty_progression_window": "Ventana de reinicio",
+  "panel.penalty_progression_daily": "A medianoche",
+  "panel.penalty_progression_rolling": "Tras el tiempo transcurrido",
+  "panel.penalty_progression_hours": "Horas de la ventana",
+  "panel.penalty_progression_hours_hint": "De 1 a 720 horas",
+  "penalties.toast_processed": "Penalización procesada"
 }

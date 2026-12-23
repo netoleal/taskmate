@@ -538,6 +538,13 @@ export function createIncentiveCard(P) {
       );
     }
 
+    _getPenaltyPreview(penalty) {
+      if (P.kind !== "penalty") return null;
+      const child = this._getSelectedChild();
+      if (!child) return null;
+      return (child.penalty_previews || []).find(p => p.penalty_id === penalty.id) || null;
+    }
+
     _selectChild(id) {
       this._selectedChildId = id;
       this._editingBonus = null;
@@ -556,7 +563,9 @@ export function createIncentiveCard(P) {
           [P.idKey]: bonus.id,
           child_id: child.id,
         });
-        this._showToast(this._tp('toast_applied', { points: __tmNum(this.hass, Math.abs(Number(bonus.points) || 0)), pointsName: this._getPointsName(), childName: child.name }));
+        this._showToast(P.kind === "penalty"
+          ? this._t('penalties.toast_processed')
+          : this._tp('toast_applied', { points: __tmNum(this.hass, Math.abs(Number(bonus.points) || 0)), pointsName: this._getPointsName(), childName: child.name }));
         // Flash the row
         const row = this.shadowRoot.querySelector(`[data-bonus-id="${bonus.id}"]`);
         if (row) {
@@ -671,13 +680,15 @@ export function createIncentiveCard(P) {
       const isLoading = this._loading[b.id];
       const child = this._getSelectedChild();
       const pointsName = this._getPointsName();
+      const preview = this._getPenaltyPreview(b);
+      const displayPoints = preview?.next_points ?? b.points;
 
       return html`
         <div class="bonus-row" data-bonus-id="${b.id}">
           <div class="points-badge">
             <ha-icon icon="${b.icon || P.icon}"></ha-icon>
-            <div class="points-value">${P.sign}${__tmNum(this.hass, b.points)}</div>
-            <div class="points-label">${pointsName}</div>
+            <div class="points-value">${preview?.warning_only ? this._t("child.penalty_warning_title", { name: b.name }) : `${P.sign}${__tmNum(this.hass, displayPoints)}`}</div>
+            ${preview?.warning_only ? "" : html`<div class="points-label">${pointsName}</div>`}
           </div>
 
           <div class="bonus-info">
@@ -997,7 +1008,10 @@ export function createIncentiveCard(P) {
     _renderDesignedRow(b, design) {
       const isEditing = this._editingBonus?.id === b.id;
       const accent = P.designAccent;
-      const pv = P.dpts(b.points, (v) => __tmNum(this.hass, v));
+      const preview = this._getPenaltyPreview(b);
+      const pv = preview?.warning_only
+        ? this._t("child.penalty_warning_title", { name: b.name })
+        : P.dpts(preview?.next_points ?? b.points, (v) => __tmNum(this.hass, v));
 
       let row;
       if (design === "playroom") {
@@ -1015,7 +1029,7 @@ export function createIncentiveCard(P) {
             <div class="d-cn-ic">${this._designIcon(b)}</div>
             <div class="d-cn-mid">
               <div class="d-cn-name">${b.name}</div>
-              <div class="num muted d-cn-sub">${pv} ${pointsName}${b.description ? html` · ${b.description}` : ""}</div>
+              <div class="num muted d-cn-sub">${pv}${preview?.warning_only ? "" : ` ${pointsName}`}${b.description ? html` · ${b.description}` : ""}</div>
             </div>
             <div class="num d-cn-pts">${pv}</div>
             ${this._editMode ? this._designEditActions(b) : this._designApplyBtn(b, "good sm")}

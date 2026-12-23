@@ -652,6 +652,7 @@ class TaskMatePanel extends HTMLElement {
     if (!this._rendered || !this.querySelector(".tm-shell")) this._render();
   }
   disconnectedCallback() {
+    this._pendingApplyDialog = null;
     this.removeEventListener("focusin", this._onFocusIn);
     this.removeEventListener("click", this._onClick);
     this.removeEventListener("dblclick", this._onDblClick);
@@ -1020,6 +1021,7 @@ class TaskMatePanel extends HTMLElement {
 
   _closeDialog(force = false) {
     if (!force && !this._mayLeaveDialog()) return;
+    this._pendingApplyDialog = null;
     this._stagePop = null;
     this._dialog = null;
     this._dialogInitialHash = null;
@@ -1028,8 +1030,12 @@ class TaskMatePanel extends HTMLElement {
 
   // Going to another page takes the editor with it.
   _leaveDialogForNav() {
-    if (!this._dialog) return true;
+    if (!this._dialog) {
+      this._pendingApplyDialog = null;
+      return true;
+    }
     if (!this._mayLeaveDialog()) return false;
+    this._pendingApplyDialog = null;
     this._dialog = null;
     this._dialogInitialHash = null;
     return true;
@@ -1039,6 +1045,7 @@ class TaskMatePanel extends HTMLElement {
   // open another item, or another page, with an editor still open.
   _openDialog(d) {
     if (!this._mayLeaveDialog()) return;
+    this._pendingApplyDialog = null;
     this._dialog = d;
     this._dialogInitialHash = this._hashDialog();
     this._render();
@@ -4317,7 +4324,16 @@ class TaskMatePanel extends HTMLElement {
     const blank = { name: "", description: "", points: 10,
       icon: kind === "penalty" ? "mdi:alert-circle-outline" : "mdi:star-circle-outline",
       assigned_to: [],
-      ...(kind === "penalty" ? { redemption_chore_id: "", redemption_percent: 100, redemption_days: 1, warn_first: false, warning_reset: "daily" } : {}) };
+      ...(kind === "penalty" ? {
+        redemption_chore_id: "",
+        redemption_percent: 100,
+        redemption_days: 1,
+        warn_first: false,
+        warning_reset: "daily",
+        progression_enabled: false,
+        progression_window_type: "daily",
+        progression_window_hours: 24,
+      } : {}) };
     if (id) {
       const item = ((kind === "penalty" ? this._state.penalties : this._state.bonuses) || []).find(x => x.id === id);
       if (!item) return;
@@ -4349,6 +4365,9 @@ class TaskMatePanel extends HTMLElement {
         redemption_days: Math.min(7, Math.max(1, Math.round(Number(d.redemption_days) || 1))),
         warn_first: !!d.warn_first,
         warning_reset: d.warning_reset === "weekly" ? "weekly" : "daily",
+        progression_enabled: !!d.progression_enabled,
+        progression_window_type: d.progression_window_type === "rolling" ? "rolling" : "daily",
+        progression_window_hours: Number(d.progression_window_hours) || 24,
       } : {}),
     };
     const payload = wasAdd ? { type: wsType, ...base } : { type: wsType, [idField]: d.id, ...base };
@@ -4359,22 +4378,75 @@ class TaskMatePanel extends HTMLElement {
     this._showToast("ok", this._t(`panel.toast_${wasAdd ? "added" : "updated"}_${kind}`));
   }
 
-  _openApplyDialog(kind, id) {
+  async _openApplyDialog(kind, id) {
+    const request = {};
+    this._pendingApplyDialog = request;
+    if (kind === "penalty") {
+      try {
+        const state = await this._hass.callWS({ type: "taskmate/get_state" });
+        if (this._pendingApplyDialog !== request) return;
+        this._state = state;
+      } catch (err) {
+        if (this._pendingApplyDialog !== request) return;
+        this._pendingApplyDialog = null;
+        this._showToast("err", this._t("panel.toast_apply_failed", { error: this._errText(err) || String(err) }));
+        return;
+      }
+    }
+    this._pendingApplyDialog = null;
     const item = ((kind === "penalty" ? this._state.penalties : this._state.bonuses) || []).find(x => x.id === id);
     if (!item) return;
     this._openDialog({ kind: `apply-${kind}`, mode: "apply", data: { id, item } });
   }
 
   async _doApplyPenBon(kind, id, child_id) {
+    if (this._applyPenaltyPending) return;
+    this._applyPenaltyPending = true;
     const wsType = kind === "penalty" ? "taskmate/apply_penalty" : "taskmate/apply_bonus";
     const idField = `${kind}_id`;
-    const { ok, err, res } = await this._callWS({ type: wsType, [idField]: id, child_id });
-    if (!ok) { this._showToast("err", this._t("panel.toast_apply_failed", {error: err})); return; }
-    this._closeDialog(true);
-    await this._fetchState();
-    // Warning first: the first time in the period is only the warning.
-    if (res && res.warning) { this._showToast("ok", this._t("panel.toast_penalty_warning")); return; }
-    this._showToast("ok", this._t(kind === "penalty" ? "panel.toast_penalty_applied" : "panel.toast_bonus_applied"));
+    try {
+      if (kind === "penalty" && this._dialog?.kind === "apply-penalty") {
+        const dialog = this._dialog;
+        const previousItem = dialog.data.item;
+        const previousChild = (this._state.children || []).find(c => c.id === child_id);
+        const previousQuote = (previousChild?.penalty_previews || []).find(p => p.penalty_id === id);
+        let fresh;
+        try {
+          fresh = await this._hass.callWS({ type: "taskmate/get_state" });
+        } catch (err) {
+          this._showToast("err", this._t("panel.toast_apply_failed", { error: this._errText(err) || String(err) }));
+          return;
+        }
+        if (this._dialog !== dialog) return;
+        const item = (fresh.penalties || []).find(p => p.id === id);
+        const child = (fresh.children || []).find(c => c.id === child_id);
+        this._state = fresh;
+        if (!item || !child || (item.assigned_to?.length && !item.assigned_to.includes(child_id))) {
+          this._closeDialog(true);
+          this._showToast("err", this._t("panel.penalty_no_eligible"));
+          return;
+        }
+        const quote = (child.penalty_previews || []).find(p => p.penalty_id === id);
+        dialog.data.item = item;
+        this._dialogInitialHash = this._hashDialog();
+        if (item.name !== previousItem.name ||
+            (quote?.next_points ?? item.points) !== (previousQuote?.next_points ?? previousItem.points) ||
+            !!quote?.warning_only !== !!previousQuote?.warning_only) {
+          this._render();
+          this._showToast("ok", `${this._t("panel.toast_updated_penalty")}. ${this._t("panel.payout_pick_child")}`);
+          return;
+        }
+      }
+      const { ok, err, res } = await this._callWS({ type: wsType, [idField]: id, child_id });
+      if (!ok) { this._showToast("err", this._t("panel.toast_apply_failed", {error: err})); return; }
+      this._closeDialog(true);
+      await this._fetchState();
+      // Warning first: the first time in the period is only the warning.
+      if (res && res.warning) { this._showToast("ok", this._t("panel.toast_penalty_warning")); return; }
+      this._showToast("ok", this._t(kind === "penalty" ? "panel.toast_penalty_applied" : "panel.toast_bonus_applied"));
+    } finally {
+      this._applyPenaltyPending = false;
+    }
   }
 
   // ---- Task groups -----------------------------------------------------
@@ -20460,6 +20532,17 @@ ${this._renderAiCheckSettings(s)}
             </div>` : ""}
           </section>
           <section class="tm-drawer-sec">
+            <h3 class="tm-drawer-sec-h">📈 ${this._t("panel.penalty_progression_title")}</h3>
+            ${this._switch(this._t("panel.penalty_progression_enable"), "progression_enabled", !!d.progression_enabled, this._t("panel.penalty_progression_hint"), true)}
+            ${d.progression_enabled ? `
+              ${this._select(this._t("panel.penalty_progression_window"), "progression_window_type", d.progression_window_type === "rolling" ? "rolling" : "daily", [
+                { v: "daily", l: this._t("panel.penalty_progression_daily") },
+                { v: "rolling", l: this._t("panel.penalty_progression_rolling") },
+              ], "", true)}
+              ${d.progression_window_type === "rolling" ? this._field(this._t("panel.penalty_progression_hours"), "progression_window_hours", d.progression_window_hours || 24, "number", this._t("panel.penalty_progression_hours_hint")) : ""}
+            ` : ""}
+          </section>
+          <section class="tm-drawer-sec">
             <h3 class="tm-drawer-sec-h">🟨 ${this._t("panel.penalty_warn_title")}</h3>
             ${this._switch(this._t("panel.penalty_warn_first"), "warn_first", !!d.warn_first, this._t("panel.penalty_warn_first_hint"), true)}
             ${d.warn_first ? this._select(this._t("panel.penalty_warn_reset"), "warning_reset", d.warning_reset === "weekly" ? "weekly" : "daily", [
@@ -20482,13 +20565,23 @@ ${this._renderAiCheckSettings(s)}
       ? children
       : children.filter(c => (item.assigned_to || []).includes(c.id));
     return this._dialogShell(isPenalty ? this._t("panel.dialog_apply_penalty", {name: item.name}) : this._t("panel.dialog_apply_bonus", {name: item.name}),
-      `<p>${isPenalty ? this._t("panel.penalty_apply_text", {points: this._fmtNum(item.points)}) : this._t("panel.bonus_apply_text", {points: this._fmtNum(item.points)})}</p>
+      `<p>${isPenalty ? this._t("panel.payout_pick_child") : this._t("panel.bonus_apply_text", {points: this._fmtNum(item.points)})}</p>
        ${eligible.length === 0 ? `<p class="tm-meta">${this._t(isPenalty ? "panel.penalty_no_eligible" : "panel.bonus_no_eligible")}</p>` : `
         <div class="tm-chip-row" style="margin-top: 12px;">
           ${eligible.map(c => `
-            <button type="button" class="tm-btn" data-act="do-apply-${kind}" data-id="${this._esc(item.id)}" data-child="${this._esc(c.id)}">
-              ${this._esc(c.name)}
-            </button>
+            ${(() => {
+              const preview = isPenalty
+                ? (c.penalty_previews || []).find(p => p.penalty_id === item.id)
+                : null;
+              const quote = preview
+                ? (preview.warning_only
+                  ? this._t("panel.health_sev_warning")
+                  : `${this._fmtNum(preview.next_points)}${preview.count ? ` • ${preview.count}` : ""}${preview.expires_at ? ` • ${preview.expires_at}` : ""}`)
+                : (isPenalty ? this._fmtNum(item.points) : null);
+              return `<button type="button" class="tm-btn" data-act="do-apply-${kind}" data-id="${this._esc(item.id)}" data-child="${this._esc(c.id)}">
+                ${this._esc(c.name)}${quote ? `<br><small>${this._esc(quote)}</small>` : ""}
+              </button>`;
+            })()}
           `).join("")}
         </div>
        `}`,

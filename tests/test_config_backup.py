@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from custom_components.taskmate.coordinator import TaskMateCoordinator
-from custom_components.taskmate.models import Child, Chore
+from custom_components.taskmate.models import Child, Chore, Penalty
 from custom_components.taskmate.storage import TaskMateStorage
 
 
@@ -72,11 +72,63 @@ async def test_import_strips_foreign_photo_url(hass):
 
 
 @pytest.mark.asyncio
+async def test_progression_backup_round_trip_and_malformed_chain(hass):
+    storage = TaskMateStorage(hass, "progression-import")
+    await storage.async_load()
+    child = Child(name="Synthetic", id="child-1")
+    penalty = Penalty(name="Synthetic penalty", points=10, id="penalty-1", progression_enabled=True)
+    storage.add_child(child)
+    storage.add_penalty(penalty)
+    chain = {
+        "child-1": {
+            "penalty-1": {
+                "prefix_count": 2,
+                "prefix_last_at": "2024-03-20T12:00:00+00:00",
+                "occurrences": [
+                    {"transaction_id": "tx-1", "at": "2024-03-20T12:00:00+00:00"},
+                ],
+            },
+        },
+    }
+    storage._data["penalty_progressions"] = chain
+    exported = storage.export_data()
+
+    storage.import_data(exported)
+    assert storage.get_section("penalty_progressions", dict) == chain
+
+    exported["penalty_progressions"] = {
+        "foreign-child": chain["child-1"],
+        "child-1": {
+            "penalty-1": {
+                "prefix_count": True,
+                "prefix_last_at": None,
+                "occurrences": [{"transaction_id": "tx-1", "at": "2024-03-20T12:00:00+00:00"}],
+            },
+        },
+    }
+    storage.import_data(exported)
+    assert storage.get_section("penalty_progressions", dict) == {}
+
+
+@pytest.mark.asyncio
 async def test_storage_import_rejects_non_dict(hass):
     storage = TaskMateStorage(hass, "imp2")
     await storage.async_load()
     with pytest.raises(ValueError):
         storage.import_data(["nope"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("collection", ["children", "penalties"])
+async def test_progression_import_normalizes_malformed_collections(hass, collection):
+    storage = TaskMateStorage(hass, "progression-malformed-collection")
+    await storage.async_load()
+    data = {"children": [], "penalties": [], "penalty_progressions": {}}
+    data[collection] = "malformed"
+
+    storage.import_data(data)
+
+    assert storage._data[collection] == []
 
 
 def _coord():

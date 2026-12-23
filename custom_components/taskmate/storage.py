@@ -784,6 +784,18 @@ class TaskMateStorage:
     def remove_penalty(self, penalty_id: str) -> None:
         """Remove a penalty."""
         self._data["penalties"] = [p for p in self._data.get("penalties", []) if p.get("id") != penalty_id]
+        self.clear_penalty_progression(penalty_id)
+
+    def clear_penalty_progression(self, penalty_id: str) -> None:
+        """Remove progression state for one penalty across every child."""
+        section = self._data.get("penalty_progressions")
+        if not isinstance(section, dict):
+            return
+        for child_id, entries in list(section.items()):
+            if isinstance(entries, dict):
+                entries.pop(penalty_id, None)
+                if not entries:
+                    section.pop(child_id, None)
 
     # Bonuses management
     def get_bonuses(self) -> list[Bonus]:
@@ -1321,7 +1333,50 @@ class TaskMateStorage:
 
         # Keep only the last 200 transactions to avoid unbounded storage growth
         if len(self._data["points_transactions"]) > 200:
+            evicted = self._data["points_transactions"][:-200]
             self._data["points_transactions"] = self._data["points_transactions"][-200:]
+            self._compact_penalty_progressions(evicted)
+
+    def _compact_penalty_progressions(self, evicted: list[dict]) -> None:
+        """Move evicted native occurrences into the compact progression prefix."""
+        section = self._data.get("penalty_progressions")
+        if not isinstance(section, dict):
+            return
+        for transaction in evicted:
+            transaction_id = transaction.get("id")
+            reason_params = transaction.get("reason_params")
+            if not transaction_id or not isinstance(reason_params, dict):
+                continue
+            child_id = transaction.get("child_id")
+            penalty_id = reason_params.get("penalty_id")
+            if not child_id or not penalty_id:
+                continue
+            child_state = section.get(child_id)
+            if not isinstance(child_state, dict):
+                continue
+            state = child_state.get(penalty_id)
+            if not isinstance(state, dict):
+                continue
+            occurrences = state.get("occurrences")
+            if not isinstance(occurrences, list):
+                occurrences = []
+            matching = next(
+                (occurrence for occurrence in occurrences if occurrence.get("transaction_id") == transaction_id), None
+            )
+            if matching is None:
+                continue
+            occurrences.remove(matching)
+            state["occurrences"] = occurrences
+            at = matching.get("at")
+            at_dt = parse_datetime(at) if isinstance(at, str) else None
+            if at_dt is not None:
+                old = state.get("prefix_last_at")
+                old_dt = parse_datetime(old) if isinstance(old, str) else None
+                if old_dt is None:
+                    state["prefix_count"] = 0
+                if old_dt is None or at_dt >= old_dt:
+                    state["prefix_last_at"] = at
+                state["prefix_count"] = max(0, int(state.get("prefix_count", 0) or 0)) + 1
 
     # ── Leaderboard seasons (FEAT-2) ──────────────────────────────────────
     def record_season_points(self, child_id: str, points: int, when) -> None:
@@ -2292,6 +2347,7 @@ class TaskMateStorage:
         for k in list_keys:
             if not isinstance(self._data.get(k), list):
                 self._data[k] = []
+        self._sanitize_penalty_progressions()
         if not isinstance(self._data.get("settings"), dict):
             self._data["settings"] = {}
         if not isinstance(self._data.get("quest_progress"), dict):
@@ -2303,6 +2359,64 @@ class TaskMateStorage:
         self._restore_authorisation_state(kept)
         self._sanitize_imported_records()
         self._stamp_choice_set_dates()
+
+    def _sanitize_penalty_progressions(self) -> None:
+        """Keep only structurally valid child/penalty progression chains on import."""
+        raw = self._data.get("penalty_progressions")
+        if not isinstance(raw, dict):
+            self._data.pop("penalty_progressions", None)
+            return
+        child_ids = {
+            child["id"]
+            for child in self._data.get("children", [])
+            if isinstance(child, dict) and isinstance(child.get("id"), str) and child["id"]
+        }
+        penalty_ids = {
+            penalty["id"]
+            for penalty in self._data.get("penalties", [])
+            if isinstance(penalty, dict) and isinstance(penalty.get("id"), str) and penalty["id"]
+        }
+        for child_id in list(raw):
+            if not isinstance(child_id, str) or child_id not in child_ids:
+                raw.pop(child_id, None)
+                continue
+            entries = raw[child_id]
+            if not isinstance(entries, dict):
+                raw.pop(child_id, None)
+                continue
+            for penalty_id in list(entries):
+                state = entries[penalty_id]
+                if not isinstance(penalty_id, str) or penalty_id not in penalty_ids or not isinstance(state, dict):
+                    entries.pop(penalty_id, None)
+                    continue
+                prefix_count = state.get("prefix_count", 0)
+                if type(prefix_count) is not int or prefix_count < 0:
+                    entries.pop(penalty_id, None)
+                    continue
+                prefix_last_at = state.get("prefix_last_at")
+                if not isinstance(prefix_last_at, str) or parse_datetime(prefix_last_at) is None:
+                    state["prefix_count"] = 0
+                    state["prefix_last_at"] = None
+                occurrences = state.get("occurrences", [])
+                if not isinstance(occurrences, list):
+                    entries.pop(penalty_id, None)
+                    continue
+                kept = []
+                seen = set()
+                for occurrence in occurrences:
+                    if not isinstance(occurrence, dict):
+                        continue
+                    transaction_id = occurrence.get("transaction_id")
+                    at = occurrence.get("at")
+                    if not isinstance(transaction_id, str) or not transaction_id or not isinstance(at, str):
+                        continue
+                    if transaction_id in seen:
+                        continue
+                    seen.add(transaction_id)
+                    kept.append({"transaction_id": transaction_id, "at": at})
+                state["occurrences"] = kept
+            if not entries:
+                raw.pop(child_id, None)
 
     def _sanitize_imported_records(self) -> None:
         """Re-validate untrusted inner records after a full-replace import (SEC-5).
@@ -2852,6 +2966,7 @@ class TaskMateStorage:
             "screen_time",
             "points_expiry",
             "penalty_warnings",
+            "penalty_progressions",
             "chore_reminders",
             "kid_tour",
         ):

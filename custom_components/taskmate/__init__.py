@@ -61,6 +61,9 @@ from .const import (
     ATTR_PENALTY_ID,
     ATTR_PENALTY_NAME,
     ATTR_PENALTY_POINTS,
+    ATTR_PENALTY_PROGRESSION_ENABLED,
+    ATTR_PENALTY_PROGRESSION_WINDOW_HOURS,
+    ATTR_PENALTY_PROGRESSION_WINDOW_TYPE,
     ATTR_POINTS,
     ATTR_REASON,
     ATTR_REWARD_ID,
@@ -144,6 +147,7 @@ from .const import (
 )
 from .coordinator import TaskMateCoordinator
 from .errors import TaskMateError
+from .family_services import whole_number
 from .frontend import async_register_cards, async_register_frontend
 from .models import PRAISE_NOTE_MAX, REJECT_REASON_MAX, Badge, BadgeCriterion, validate_chore_times
 from .panel import async_register_panel, panel_requires_admin
@@ -1174,6 +1178,9 @@ async def _async_register_services(hass: HomeAssistant) -> None:
             description=call.data.get(ATTR_PENALTY_DESCRIPTION, ""),
             icon=call.data.get(ATTR_PENALTY_ICON, "mdi:alert-circle-outline"),
             assigned_to=call.data.get(ATTR_PENALTY_ASSIGNED_TO, []),
+            progression_enabled=call.data.get(ATTR_PENALTY_PROGRESSION_ENABLED, False),
+            progression_window_type=call.data.get(ATTR_PENALTY_PROGRESSION_WINDOW_TYPE, "daily"),
+            progression_window_hours=call.data.get(ATTR_PENALTY_PROGRESSION_WINDOW_HOURS, 24),
         )
 
     async def handle_update_penalty(call: ServiceCall) -> None:
@@ -1192,6 +1199,13 @@ async def _async_register_services(hass: HomeAssistant) -> None:
         existing.description = call.data.get(ATTR_PENALTY_DESCRIPTION, existing.description)
         existing.icon = call.data.get(ATTR_PENALTY_ICON, existing.icon)
         existing.assigned_to = call.data.get(ATTR_PENALTY_ASSIGNED_TO, existing.assigned_to)
+        existing.progression_enabled = call.data.get(ATTR_PENALTY_PROGRESSION_ENABLED, existing.progression_enabled)
+        existing.progression_window_type = call.data.get(
+            ATTR_PENALTY_PROGRESSION_WINDOW_TYPE, existing.progression_window_type
+        )
+        existing.progression_window_hours = call.data.get(
+            ATTR_PENALTY_PROGRESSION_WINDOW_HOURS, existing.progression_window_hours
+        )
         await coordinator.async_update_penalty(existing)
 
     async def handle_remove_penalty(call: ServiceCall) -> None:
@@ -2008,10 +2022,15 @@ async def _async_register_services(hass: HomeAssistant) -> None:
         schema=vol.Schema(
             {
                 vol.Required(ATTR_PENALTY_NAME): cv.string,
-                vol.Required(ATTR_PENALTY_POINTS): cv.positive_int,
+                vol.Required(ATTR_PENALTY_POINTS): vol.All(whole_number, vol.Range(min=0)),
                 vol.Optional(ATTR_PENALTY_DESCRIPTION, default=""): cv.string,
                 vol.Optional(ATTR_PENALTY_ICON, default="mdi:alert-circle-outline"): cv.string,
                 vol.Optional(ATTR_PENALTY_ASSIGNED_TO, default=[]): vol.All(cv.ensure_list, [cv.string]),
+                vol.Optional(ATTR_PENALTY_PROGRESSION_ENABLED, default=False): cv.boolean,
+                vol.Optional(ATTR_PENALTY_PROGRESSION_WINDOW_TYPE, default="daily"): vol.In(("daily", "rolling")),
+                vol.Optional(ATTR_PENALTY_PROGRESSION_WINDOW_HOURS, default=24): vol.All(
+                    whole_number, vol.Range(min=1, max=720)
+                ),
             }
         ),
     )
@@ -2024,10 +2043,13 @@ async def _async_register_services(hass: HomeAssistant) -> None:
             {
                 vol.Required(ATTR_PENALTY_ID): cv.string,
                 vol.Optional(ATTR_PENALTY_NAME): cv.string,
-                vol.Optional(ATTR_PENALTY_POINTS): cv.positive_int,
+                vol.Optional(ATTR_PENALTY_POINTS): vol.All(whole_number, vol.Range(min=0)),
                 vol.Optional(ATTR_PENALTY_DESCRIPTION): cv.string,
                 vol.Optional(ATTR_PENALTY_ICON): cv.string,
                 vol.Optional(ATTR_PENALTY_ASSIGNED_TO): vol.All(cv.ensure_list, [cv.string]),
+                vol.Optional(ATTR_PENALTY_PROGRESSION_ENABLED): cv.boolean,
+                vol.Optional(ATTR_PENALTY_PROGRESSION_WINDOW_TYPE): vol.In(("daily", "rolling")),
+                vol.Optional(ATTR_PENALTY_PROGRESSION_WINDOW_HOURS): vol.All(whole_number, vol.Range(min=1, max=720)),
             }
         ),
     )

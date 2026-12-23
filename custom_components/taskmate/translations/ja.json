@@ -520,6 +520,18 @@
         "assigned_to": {
           "name": "対象",
           "description": "このペナルティの対象となる子どもIDのリスト"
+        },
+        "progression_enabled": {
+          "name": "段階的な増加を有効にする",
+          "description": "繰り返すごとに25%増加し、基本ポイントの2.5倍が上限です。"
+        },
+        "progression_window_type": {
+          "name": "リセット間隔",
+          "description": "午前0時 / 指定時間の経過後"
+        },
+        "progression_window_hours": {
+          "name": "時間数",
+          "description": "1～720時間"
         }
       }
     },
@@ -550,6 +562,18 @@
         "assigned_to": {
           "name": "対象",
           "description": "新しい子どもIDのリスト"
+        },
+        "progression_enabled": {
+          "name": "段階的な増加を有効にする",
+          "description": "繰り返すごとに25%増加し、基本ポイントの2.5倍が上限です。"
+        },
+        "progression_window_type": {
+          "name": "リセット間隔",
+          "description": "午前0時 / 指定時間の経過後"
+        },
+        "progression_window_hours": {
+          "name": "時間数",
+          "description": "1～720時間"
         }
       }
     },
@@ -4208,6 +4232,9 @@
     },
     "duel_already_over": {
       "message": "この対決はすでに終わっています"
+    },
+    "invalid_progression_configuration": {
+      "message": "進行には、正のポイント、有効なリセット期間、1〜720時間が必要です。"
     }
   },
   "issues": {
