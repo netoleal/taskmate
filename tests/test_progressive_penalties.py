@@ -70,6 +70,31 @@ def test_daily_expiry_uses_ha_timezone_across_dst() -> None:
         assert penalty_progression_expiry(penalty, fall_last) == dt.datetime(2024, 11, 4, 5, 0, tzinfo=UTC)
 
 
+def test_daily_progression_ignores_future_dated_backup_chain() -> None:
+    coord, storage, _ = _make_system()
+    child = run(coord.async_add_child("A"))
+    penalty = run(coord.async_add_penalty("future", 10, progression_enabled=True))
+    data = storage.export_data()
+    data["penalty_progressions"] = {
+        child.id: {
+            penalty.id: {
+                "prefix_count": 2,
+                "prefix_last_at": "2024-03-20T13:00:00+00:00",
+                "occurrences": [],
+            }
+        }
+    }
+    storage.import_data(data)
+
+    state = coord._penalty_progression_state(
+        storage.get_penalty(penalty.id),
+        child.id,
+        dt.datetime(2024, 3, 20, 12, 0, tzinfo=UTC),
+    )
+
+    assert state is None
+
+
 def test_legacy_penalty_model_roundtrip() -> None:
     old = {
         "id": "penalty-old",

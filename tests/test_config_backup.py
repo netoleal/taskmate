@@ -118,6 +118,19 @@ async def test_storage_import_rejects_non_dict(hass):
         storage.import_data(["nope"])
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("collection", ["children", "penalties"])
+async def test_progression_import_normalizes_malformed_collections(hass, collection):
+    storage = TaskMateStorage(hass, "progression-malformed-collection")
+    await storage.async_load()
+    data = {"children": [], "penalties": [], "penalty_progressions": {}}
+    data[collection] = "malformed"
+
+    storage.import_data(data)
+
+    assert storage._data[collection] == []
+
+
 def _coord():
     coord = object.__new__(TaskMateCoordinator)
     storage = MagicMock()

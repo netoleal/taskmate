@@ -2316,7 +2316,6 @@ class TaskMateStorage:
             raise TaskMateError("import_data_not_object")
         kept = self._authorisation_state()
         self._data = copy.deepcopy(data)
-        self._sanitize_penalty_progressions()
         list_keys = (
             "children",
             "chores",
@@ -2344,6 +2343,7 @@ class TaskMateStorage:
         for k in list_keys:
             if not isinstance(self._data.get(k), list):
                 self._data[k] = []
+        self._sanitize_penalty_progressions()
         if not isinstance(self._data.get("settings"), dict):
             self._data["settings"] = {}
         if not isinstance(self._data.get("quest_progress"), dict):
@@ -2362,8 +2362,16 @@ class TaskMateStorage:
         if not isinstance(raw, dict):
             self._data.pop("penalty_progressions", None)
             return
-        child_ids = {child.id for child in self.get_children()}
-        penalty_ids = {penalty.id for penalty in self.get_penalties()}
+        child_ids = {
+            child["id"]
+            for child in self._data.get("children", [])
+            if isinstance(child, dict) and isinstance(child.get("id"), str) and child["id"]
+        }
+        penalty_ids = {
+            penalty["id"]
+            for penalty in self._data.get("penalties", [])
+            if isinstance(penalty, dict) and isinstance(penalty.get("id"), str) and penalty["id"]
+        }
         for child_id in list(raw):
             if not isinstance(child_id, str) or child_id not in child_ids:
                 raw.pop(child_id, None)

@@ -1647,6 +1647,8 @@ class PointsMixin:
             if not (last_at <= now < expiry):
                 return None
         else:
+            if last_at > now:
+                return None
             if hasattr(dt_util, "as_local"):
                 local_last = dt_util.as_local(last_at)
                 local_now = dt_util.as_local(now)
