@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
 from homeassistant.util import dt as dt_util
@@ -17,6 +17,46 @@ if TYPE_CHECKING:
     pass
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def progressive_penalty_points(base: int, count: int) -> int:
+    """Return the exact next integer cost for a recurrence count."""
+    if base <= 0:
+        return 0
+    recurrence = max(0, min(int(count), 5))
+    numerator = base * 5**recurrence
+    denominator = 4**recurrence
+    rounded = (2 * numerator + denominator) // (2 * denominator)
+    cap = (base * 5) // 2
+    return min(rounded, cap)
+
+
+def penalty_progression_expiry(penalty: Penalty, last_at: datetime) -> datetime:
+    """Return the UTC-aware progression deadline for a penalty chain."""
+    if hasattr(dt_util, "as_utc"):
+        last_at = dt_util.as_utc(last_at)
+    elif last_at.tzinfo is None:
+        last_at = last_at.replace(tzinfo=timezone.utc)
+    else:
+        last_at = last_at.astimezone(timezone.utc)
+    if getattr(penalty, "progression_window_type", "daily") == "rolling":
+        hours = getattr(penalty, "progression_window_hours", 24)
+        if type(hours) is not int or not 1 <= hours <= 720:
+            hours = 24
+        return last_at + timedelta(hours=hours)
+
+    if hasattr(dt_util, "get_default_time_zone"):
+        zone = dt_util.get_default_time_zone()
+    else:
+        zone = getattr(dt_util, "DEFAULT_TIME_ZONE", timezone.utc)
+    if hasattr(dt_util, "as_local"):
+        local = dt_util.as_local(last_at)
+    else:
+        local = last_at.astimezone(zone)
+    next_midnight = local.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+    if hasattr(dt_util, "as_utc"):
+        return dt_util.as_utc(next_midnight)
+    return next_midnight.astimezone(timezone.utc)
 
 
 class PointsMixin:
@@ -612,13 +652,39 @@ class PointsMixin:
         self, child_id: str, points: int, reason: str = "", *, reason_key: str = "", reason_params: dict | None = None
     ) -> None:
         """Remove points from a child (penalty)."""
+        self._remove_points(
+            child_id,
+            points,
+            reason=reason,
+            reason_key=reason_key,
+            reason_params=reason_params,
+        )
+        await self.storage.async_save()
+        await self.async_refresh()
+
+        if getattr(self, "badges", None) and not (reason or "").startswith("Badge"):
+            await self.badges.evaluate_for_child(child_id, "points_changed")
+
+    def _remove_points(
+        self,
+        child_id: str,
+        points: int,
+        reason: str = "",
+        *,
+        reason_key: str = "",
+        reason_params: dict | None = None,
+        now=None,
+    ) -> PointsTransaction:
+        """Apply one synchronous points debit and return its native transaction."""
         if points < 0:
             raise TaskMateError("points_non_negative")
         child = self.get_child(child_id)
         if not child:
             raise TaskMateError("child_not_found", child_id=child_id)
+        if points == 0:
+            actual_deducted = 0
         # Negative-balance policy (FEAT-7): floor at zero unless opted in.
-        if self._setting_enabled("allow_negative_balance"):
+        elif self._setting_enabled("allow_negative_balance"):
             actual_deducted = points
             child.points = child.points - points
         else:
@@ -636,16 +702,10 @@ class PointsMixin:
             reason=reason,
             reason_key=reason_key,
             reason_params=dict(reason_params or {}),
-            created_at=dt_util.now(),
+            created_at=now or dt_util.now(),
         )
         self.storage.add_points_transaction(transaction)
-        await self.storage.async_save()
-        await self.async_refresh()
-
-        # Trigger badge evaluation. Skip if this deduction came from a badge revoke
-        # path (reason starts with "Badge") to avoid recursion.
-        if getattr(self, "badges", None) and not (reason or "").startswith("Badge"):
-            await self.badges.evaluate_for_child(child_id, "points_changed")
+        return transaction
 
     # Reason prefixes for *derived* transactions — automatic consequences of
     # other actions. Reversing one in isolation would desync related state, so
@@ -767,8 +827,22 @@ class PointsMixin:
         is_penalty = reason.startswith("Penalty: ")
         if is_penalty:
             # Its make-it-right offer goes with it; refused if already earned back.
-            self._settle_offer_for_undone_penalty(child.id, reason[len("Penalty: ") :], target.created_at)
-        child.points = max(0, child.points - pts)
+            penalty_id = (target.reason_params or {}).get("penalty_id", "")
+            if penalty_id:
+                self._settle_offer_for_undone_penalty(
+                    child.id,
+                    reason[len("Penalty: ") :],
+                    target.created_at,
+                    transaction_id=target.id,
+                )
+            else:
+                self._settle_offer_for_undone_penalty(child.id, reason[len("Penalty: ") :], target.created_at)
+            self._undo_penalty_occurrence(target, dt_util.now())
+        progressive_penalty = is_penalty and bool((target.reason_params or {}).get("penalty_id"))
+        if progressive_penalty:
+            child.points = child.points - pts
+        else:
+            child.points = max(0, child.points - pts)
         if is_penalty:
             # Penalty removed points AND raised total_penalties_received.
             child.total_penalties_received = max(0, child.total_penalties_received - abs(pts))
@@ -1451,6 +1525,14 @@ class PointsMixin:
         description: str = "",
         icon: str = "mdi:alert-circle-outline",
         assigned_to: list | None = None,
+        progression_enabled: bool = False,
+        progression_window_type: str = "daily",
+        progression_window_hours: int = 24,
+        redemption_chore_id: str = "",
+        redemption_percent: int = 100,
+        redemption_days: int = 1,
+        warn_first: bool = False,
+        warning_reset: str = "daily",
     ):
         """Create a new penalty definition."""
         penalty = Penalty(
@@ -1459,7 +1541,16 @@ class PointsMixin:
             description=description,
             icon=icon,
             assigned_to=assigned_to or [],
+            progression_enabled=progression_enabled,
+            progression_window_type=progression_window_type,
+            progression_window_hours=progression_window_hours,
+            redemption_chore_id=redemption_chore_id,
+            redemption_percent=redemption_percent,
+            redemption_days=redemption_days,
+            warn_first=warn_first,
+            warning_reset=warning_reset,
         )
+        penalty.validate_progression()
         self.storage.add_penalty(penalty)
         await self.storage.async_save()
         await self.async_refresh()
@@ -1467,6 +1558,19 @@ class PointsMixin:
 
     async def async_update_penalty(self, penalty) -> None:
         """Update an existing penalty definition."""
+        penalty.validate_progression()
+        previous = self.storage.get_penalty(penalty.id)
+        if previous is not None:
+
+            def effective(policy: Penalty) -> tuple[bool, str, int]:
+                if not policy.progression_enabled:
+                    return (False, policy.progression_window_type, 24)
+                if policy.progression_window_type == "daily":
+                    return (True, "daily", 24)
+                return (True, "rolling", policy.progression_window_hours)
+
+            if effective(previous) != effective(penalty):
+                self.storage.clear_penalty_progression(penalty.id)
         self.storage.update_penalty(penalty)
         await self.storage.async_save()
         await self.async_refresh()
@@ -1484,6 +1588,225 @@ class PointsMixin:
             return f"w{(today - timedelta(days=today.weekday())).isoformat()}"
         return today.isoformat()
 
+    def _penalty_progression_state(self, penalty, child_id: str, now=None) -> dict | None:
+        """Return the active chain for one child/penalty pair without mutating Store state."""
+        if not getattr(penalty, "progression_enabled", False):
+            return None
+        now = now or dt_util.now()
+        section = getattr(self.storage, "_data", {}).get("penalty_progressions", {})
+        if not isinstance(section, dict):
+            section = {}
+        child_state = section.get(child_id)
+        if not isinstance(child_state, dict):
+            return None
+        state = child_state.get(penalty.id)
+        if not isinstance(state, dict):
+            return None
+        prefix_count = state.get("prefix_count", 0)
+        if type(prefix_count) is not int or prefix_count < 0:
+            prefix_count = 0
+        occurrences = state.get("occurrences", [])
+        if not isinstance(occurrences, list):
+            occurrences = []
+        valid_occurrences = []
+        last_at = None
+        prefix_last_at = state.get("prefix_last_at")
+        if isinstance(prefix_last_at, str) and prefix_last_at:
+            try:
+                last_at = datetime.fromisoformat(prefix_last_at.replace("Z", "+00:00"))
+            except ValueError:
+                last_at = None
+        for occurrence in occurrences:
+            if not isinstance(occurrence, dict):
+                continue
+            transaction_id = occurrence.get("transaction_id")
+            at = occurrence.get("at")
+            if not isinstance(transaction_id, str) or not transaction_id or not isinstance(at, str):
+                continue
+            try:
+                occurrence_at = datetime.fromisoformat(at.replace("Z", "+00:00"))
+            except ValueError:
+                continue
+            valid_occurrences.append({"transaction_id": transaction_id, "at": at})
+            if last_at is None or occurrence_at > last_at:
+                last_at = occurrence_at
+        if last_at is None:
+            return None
+        if last_at.tzinfo is None:
+            last_at = last_at.replace(tzinfo=timezone.utc)
+        else:
+            last_at = last_at.astimezone(timezone.utc)
+        if now.tzinfo is None:
+            now = now.replace(tzinfo=timezone.utc)
+        else:
+            now = now.astimezone(timezone.utc)
+
+        if getattr(penalty, "progression_window_type", "daily") == "rolling":
+            expiry = penalty_progression_expiry(penalty, last_at)
+            if not (last_at <= now < expiry):
+                return None
+        else:
+            if hasattr(dt_util, "as_local"):
+                local_last = dt_util.as_local(last_at)
+                local_now = dt_util.as_local(now)
+            else:
+                zone = getattr(dt_util, "DEFAULT_TIME_ZONE", timezone.utc)
+                local_last = last_at.astimezone(zone)
+                local_now = now.astimezone(zone)
+            if local_last.date() != local_now.date():
+                return None
+        return {
+            "prefix_count": prefix_count,
+            "prefix_last_at": prefix_last_at if isinstance(prefix_last_at, str) else None,
+            "occurrences": valid_occurrences,
+            "count": prefix_count + len(valid_occurrences),
+            "last_at": last_at.isoformat(),
+        }
+
+    def _record_penalty_occurrence(self, penalty, transaction: PointsTransaction, now=None) -> None:
+        """Record one positive actual debit in the active progression chain."""
+        if not getattr(penalty, "progression_enabled", False) or transaction.points >= 0:
+            return
+        now = now or transaction.created_at
+        state = self._penalty_progression_state(penalty, transaction.child_id, now)
+        if state is None:
+            prefix_count = 0
+            prefix_last_at = None
+            occurrences = []
+        else:
+            prefix_count = state["prefix_count"]
+            prefix_last_at = state["prefix_last_at"]
+            occurrences = list(state["occurrences"])
+        at = transaction.created_at
+        if hasattr(dt_util, "as_utc"):
+            at_utc = dt_util.as_utc(at)
+        elif at.tzinfo is None:
+            at_utc = at.replace(tzinfo=timezone.utc)
+        else:
+            at_utc = at.astimezone(timezone.utc)
+        occurrences.append({"transaction_id": transaction.id, "at": at_utc.isoformat()})
+
+        section = self.storage.get_section("penalty_progressions", dict)
+        child_state = section.setdefault(transaction.child_id, {})
+        child_state[penalty.id] = {
+            "prefix_count": prefix_count,
+            "prefix_last_at": prefix_last_at,
+            "occurrences": occurrences,
+        }
+
+    def _undo_penalty_occurrence(self, transaction: PointsTransaction, now=None) -> None:
+        """Remove one occurrence and recompute only the surviving active suffix."""
+        penalty_id = (transaction.reason_params or {}).get("penalty_id")
+        if not penalty_id:
+            return
+        penalty = self.storage.get_penalty(penalty_id)
+        if not penalty or not getattr(penalty, "progression_enabled", False):
+            return
+        now = now or dt_util.now()
+        section = self.storage.get_section("penalty_progressions", dict)
+        child_state = section.get(transaction.child_id)
+        if not isinstance(child_state, dict):
+            return
+        state = child_state.get(penalty_id)
+        if not isinstance(state, dict):
+            return
+        occurrences = state.get("occurrences", [])
+        if not isinstance(occurrences, list):
+            occurrences = []
+        remaining = [
+            occurrence
+            for occurrence in occurrences
+            if not (isinstance(occurrence, dict) and occurrence.get("transaction_id") == transaction.id)
+        ]
+        prefix_count = max(0, int(state.get("prefix_count", 0) or 0))
+        prefix_last_at = state.get("prefix_last_at")
+
+        parsed: list[tuple[datetime, dict | None]] = []
+        if isinstance(prefix_last_at, str) and prefix_last_at:
+            try:
+                prefix_at = datetime.fromisoformat(prefix_last_at.replace("Z", "+00:00"))
+                if prefix_at.tzinfo is None:
+                    prefix_at = prefix_at.replace(tzinfo=timezone.utc)
+                else:
+                    prefix_at = prefix_at.astimezone(timezone.utc)
+                parsed.append((prefix_at, None))
+            except ValueError:
+                pass
+        for occurrence in remaining:
+            if not isinstance(occurrence, dict):
+                continue
+            at = occurrence.get("at")
+            if not isinstance(at, str):
+                continue
+            try:
+                occurrence_at = datetime.fromisoformat(at.replace("Z", "+00:00"))
+            except ValueError:
+                continue
+            if occurrence_at.tzinfo is None:
+                occurrence_at = occurrence_at.replace(tzinfo=timezone.utc)
+            else:
+                occurrence_at = occurrence_at.astimezone(timezone.utc)
+            parsed.append((occurrence_at, occurrence))
+        if not parsed:
+            child_state.pop(penalty_id, None)
+            if not child_state:
+                section.pop(transaction.child_id, None)
+            return
+        parsed.sort(key=lambda item: item[0])
+        latest_at, latest_occurrence = parsed[-1]
+        if now.tzinfo is None:
+            now = now.replace(tzinfo=timezone.utc)
+        else:
+            now = now.astimezone(timezone.utc)
+        if getattr(penalty, "progression_window_type", "daily") == "rolling":
+            expiry = penalty_progression_expiry(penalty, latest_at)
+            if not (latest_at <= now < expiry):
+                child_state.pop(penalty_id, None)
+                if not child_state:
+                    section.pop(transaction.child_id, None)
+                return
+            kept_suffix: list[dict] = []
+            kept_prefix_count = 0
+            kept_prefix_at = None
+            previous = latest_at
+            for item_at, occurrence in reversed(parsed):
+                if item_at == latest_at:
+                    if occurrence is not None:
+                        kept_suffix.append(occurrence)
+                    continue
+                if previous - item_at < timedelta(hours=penalty.progression_window_hours):
+                    if occurrence is None:
+                        kept_prefix_count = prefix_count
+                        kept_prefix_at = prefix_last_at
+                    else:
+                        kept_suffix.append(occurrence)
+                    previous = item_at
+                else:
+                    break
+            kept_suffix.reverse()
+        else:
+            if hasattr(dt_util, "as_local"):
+                local_latest = dt_util.as_local(latest_at)
+                local_now = dt_util.as_local(now)
+            else:
+                zone = getattr(dt_util, "DEFAULT_TIME_ZONE", timezone.utc)
+                local_latest = latest_at.astimezone(zone)
+                local_now = now.astimezone(zone)
+            if local_latest.date() != local_now.date():
+                child_state.pop(penalty_id, None)
+                if not child_state:
+                    section.pop(transaction.child_id, None)
+                return
+            kept_suffix = [occurrence for _, occurrence in parsed if occurrence is not None]
+            kept_prefix_count = prefix_count if prefix_last_at is not None else 0
+            kept_prefix_at = prefix_last_at
+
+        child_state[penalty_id] = {
+            "prefix_count": kept_prefix_count,
+            "prefix_last_at": kept_prefix_at,
+            "occurrences": kept_suffix,
+        }
+
     def penalty_warnings_for_child(self, child_id: str) -> list[dict]:
         """Warnings given this period that haven't turned into a deduction yet."""
         section = self.storage.get_section("penalty_warnings", dict).get(child_id)
@@ -1495,24 +1818,91 @@ class PointsMixin:
             if not (getattr(penalty, "warn_first", False) and isinstance(entry, dict)):
                 continue
             if entry.get("period") == self._penalty_warning_period(penalty) and not entry.get("used"):
-                out.append({"penalty_id": penalty.id, "name": penalty.name, "points": penalty.points})
+                state = self._penalty_progression_state(penalty, child_id)
+                recurrence = state["count"] if state is not None else 0
+                points = (
+                    progressive_penalty_points(penalty.points, recurrence)
+                    if getattr(penalty, "progression_enabled", False)
+                    else penalty.points
+                )
+                out.append({"penalty_id": penalty.id, "name": penalty.name, "points": points})
         return out
 
-    async def async_apply_penalty(self, penalty_id: str, child_id: str) -> bool:
-        """Apply a penalty — deducts the penalty's points from the child.
+    def penalty_previews_for_child(self, child_id: str, now=None) -> list[dict]:
+        """Return read-only authoritative penalty quotes for one child."""
+        now = now or dt_util.now()
+        previews = []
+        all_warnings = getattr(self.storage, "_data", {}).get("penalty_warnings", {})
+        warnings = all_warnings.get(child_id) if isinstance(all_warnings, dict) else None
+        if not isinstance(warnings, dict):
+            warnings = {}
+        for penalty in self.storage.get_penalties():
+            assigned = getattr(penalty, "assigned_to", []) or []
+            if assigned and child_id not in assigned:
+                continue
+            if not getattr(penalty, "progression_enabled", False) and not getattr(penalty, "warn_first", False):
+                continue
+            state = self._penalty_progression_state(penalty, child_id, now)
+            count = state["count"] if state is not None else 0
+            next_points = (
+                progressive_penalty_points(penalty.points, count)
+                if getattr(penalty, "progression_enabled", False)
+                else penalty.points
+            )
+            expires_at = None
+            if state is not None:
+                last_at = datetime.fromisoformat(state["last_at"].replace("Z", "+00:00"))
+                expiry = penalty_progression_expiry(penalty, last_at)
+                expires_at = expiry.isoformat().replace("+00:00", "Z")
+            warning_entry = warnings.get(penalty.id)
+            warning_only = bool(
+                getattr(penalty, "warn_first", False)
+                and isinstance(warning_entry, dict)
+                and warning_entry.get("period") == self._penalty_warning_period(penalty, now)
+                and not warning_entry.get("used")
+            )
+            warning_expires_at = None
+            if warning_only:
+                local = dt_util.as_local(now)
+                if getattr(penalty, "warning_reset", "daily") == "weekly":
+                    next_reset = local.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(
+                        days=local.weekday()
+                    )
+                    next_reset = next_reset + timedelta(days=7)
+                else:
+                    next_reset = local.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+                if hasattr(dt_util, "as_utc"):
+                    warning_expires_at = dt_util.as_utc(next_reset).isoformat().replace("+00:00", "Z")
+                else:
+                    warning_expires_at = next_reset.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+            previews.append(
+                {
+                    "penalty_id": penalty.id,
+                    "next_points": next_points,
+                    "count": count,
+                    "expires_at": expires_at,
+                    "warning_only": warning_only,
+                    "warning_expires_at": warning_expires_at,
+                }
+            )
+        return previews
 
-        A ``warn_first`` penalty is a warning the first time in its period
-        (today, or this week): nothing is taken, ``taskmate_penalty_warning``
-        fires and the child's card says what next time costs. From then on
-        until the period resets it deducts as normal. Returns True when this
-        application was only the warning.
-        """
+    async def async_apply_penalty(self, penalty_id: str, child_id: str) -> bool:
+        """Apply a penalty with the native debit and optional progression policy."""
         penalty = self.storage.get_penalty(penalty_id)
         if not penalty:
             raise TaskMateError("penalty_not_found", penalty_id=penalty_id)
         child = self.get_child(child_id)
         if not child:
             raise TaskMateError("child_not_found", child_id=child_id)
+        now = dt_util.now()
+        state = self._penalty_progression_state(penalty, child_id, now)
+        recurrence = state["count"] if state is not None else 0
+        requested = (
+            progressive_penalty_points(penalty.points, recurrence)
+            if getattr(penalty, "progression_enabled", False)
+            else penalty.points
+        )
         if getattr(penalty, "warn_first", False):
             warnings = self.storage.get_section("penalty_warnings", dict)
             mine = warnings.setdefault(child_id, {})
@@ -1521,7 +1911,10 @@ class PointsMixin:
             if not (isinstance(entry, dict) and entry.get("period") == period):
                 mine[penalty.id] = {"period": period, "at": dt_util.now().isoformat(), "used": False}
                 await self.storage.async_save()
-                await self.async_refresh()
+                try:
+                    await self.async_refresh()
+                except Exception as err:
+                    _LOGGER.error("Penalty warning refresh failed after save: %s", err)
                 self.hass.bus.async_fire(
                     "taskmate_penalty_warning",
                     {
@@ -1529,7 +1922,7 @@ class PointsMixin:
                         "child_name": child.name,
                         "penalty_id": penalty.id,
                         "penalty_name": penalty.name,
-                        "points": penalty.points,
+                        "points": requested,
                         "resets": getattr(penalty, "warning_reset", "daily"),
                         "timestamp": dt_util.now().isoformat(),
                     },
@@ -1537,21 +1930,72 @@ class PointsMixin:
                 return True
             # The warning has been spent; the card strip goes.
             entry["used"] = True
-        before = child.points
-        await self.async_remove_points(
-            child_id,
-            penalty.points,
-            reason=f"Penalty: {penalty.name}",
-            reason_key="penalty",
-            reason_params={"name": penalty.name},
-        )
-        # Make it right: offer the penalty's chore to earn back what was taken.
-        after = self.get_child(child_id)
-        deducted = max(0, before - (after.points if after else before))
-        offer = self._create_redemption_offer(penalty, after or child, deducted)
-        if offer is not None:
-            await self.storage.async_save()
+        if getattr(penalty, "progression_enabled", False):
+            if self._setting_enabled("allow_negative_balance"):
+                actual = requested
+            elif child.points < 0:
+                actual = 0
+            else:
+                actual = min(requested, child.points)
+            reason_params = {
+                "name": penalty.name,
+                "penalty_id": penalty.id,
+                "requested_points": requested,
+                "base_points": penalty.points,
+                "recurrence_count": recurrence,
+            }
+            transaction = self._remove_points(
+                child_id,
+                actual,
+                reason=f"Penalty: {penalty.name}",
+                reason_key="penalty",
+                reason_params=reason_params,
+                now=now,
+            )
+            if transaction.points < 0:
+                self._record_penalty_occurrence(penalty, transaction, now)
+            self._create_redemption_offer(
+                penalty,
+                self.get_child(child_id) or child,
+                -transaction.points,
+                transaction_id=transaction.id,
+            )
+        else:
+            before = child.points
+            await self.async_remove_points(
+                child_id,
+                penalty.points,
+                reason=f"Penalty: {penalty.name}",
+                reason_key="penalty",
+                reason_params={"name": penalty.name, "penalty_id": penalty.id},
+            )
+            after = self.get_child(child_id)
+            deducted = max(0, before - (after.points if after else before))
+            transaction_id = ""
+            for transaction in reversed(self.storage.get_points_transactions()):
+                if (
+                    transaction.child_id == child_id
+                    and transaction.reason == f"Penalty: {penalty.name}"
+                    and transaction.reason_params.get("penalty_id") == penalty.id
+                ):
+                    transaction_id = transaction.id
+                    break
+            self._create_redemption_offer(
+                penalty,
+                after or child,
+                deducted,
+                transaction_id=transaction_id,
+            )
+        await self.storage.async_save()
+        try:
             await self.async_refresh()
+        except Exception as err:
+            _LOGGER.error("Penalty refresh failed after save: %s", err)
+        if getattr(penalty, "progression_enabled", False) and getattr(self, "badges", None):
+            try:
+                await self.badges.evaluate_for_child(child_id, "points_changed")
+            except Exception as err:
+                _LOGGER.error("Penalty badge evaluation failed after save: %s", err)
         self.hass.bus.async_fire(
             "taskmate_penalty_applied",
             {

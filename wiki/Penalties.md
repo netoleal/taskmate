@@ -5,6 +5,14 @@ The Penalties card lets parents apply named point deductions to children for unw
 ![The Penalties tab](images/panel-penalties.png)
 ![The Penalties card](images/card-penalties.png)
 
+## Progressive penalties
+
+Progressive penalties are opt-in. When enabled, repeated charges for the same child and named penalty start at the base cost and increase by 25% per confirmed charge, capped at 2.5 times the base cost. A daily chain resets at local midnight; a rolling chain expires after the configured 1–720 hours. Warnings and zero-point charges do not extend the chain.
+
+The configured amount is requested, while a normal insufficient-balance policy may debit less. Only a positive actual debit advances progression. Undo and accepted appeals invalidate the matching occurrence; they do not reprice earlier charges. Disabling progression or changing its reset policy clears only that penalty's active chain.
+
+For rollback, disable progression before downgrading or restoring older code. Do not restore old storage over later transaction history. A fresh native backup is required for any real rollback, and downgrade compatibility is not automatic.
+
 Unlike the remove_points service which requires entering an amount each time, penalties are **named reusable definitions** (e.g. "Not going to bed — 10 Stars") that can be applied instantly without guessing an amount.
 
 ---

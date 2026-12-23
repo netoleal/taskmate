@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from custom_components.taskmate.coordinator import TaskMateCoordinator
-from custom_components.taskmate.models import Child, Chore
+from custom_components.taskmate.models import Child, Chore, Penalty
 from custom_components.taskmate.storage import TaskMateStorage
 
 
@@ -69,6 +69,45 @@ async def test_import_strips_foreign_photo_url(hass):
     assert by_id["c2"]["photo_url"] == ""  # foreign host stripped
     assert by_id["c3"]["photo_url"] == "/api/taskmate/photo/" + "a" * 32 + ".jpg"  # kept
     assert by_id["c4"]["photo_url"] == ""
+
+
+@pytest.mark.asyncio
+async def test_progression_backup_round_trip_and_malformed_chain(hass):
+    storage = TaskMateStorage(hass, "progression-import")
+    await storage.async_load()
+    child = Child(name="Synthetic", id="child-1")
+    penalty = Penalty(name="Synthetic penalty", points=10, id="penalty-1", progression_enabled=True)
+    storage.add_child(child)
+    storage.add_penalty(penalty)
+    chain = {
+        "child-1": {
+            "penalty-1": {
+                "prefix_count": 2,
+                "prefix_last_at": "2024-03-20T12:00:00+00:00",
+                "occurrences": [
+                    {"transaction_id": "tx-1", "at": "2024-03-20T12:00:00+00:00"},
+                ],
+            },
+        },
+    }
+    storage._data["penalty_progressions"] = chain
+    exported = storage.export_data()
+
+    storage.import_data(exported)
+    assert storage.get_section("penalty_progressions", dict) == chain
+
+    exported["penalty_progressions"] = {
+        "foreign-child": chain["child-1"],
+        "child-1": {
+            "penalty-1": {
+                "prefix_count": True,
+                "prefix_last_at": None,
+                "occurrences": [{"transaction_id": "tx-1", "at": "2024-03-20T12:00:00+00:00"}],
+            },
+        },
+    }
+    storage.import_data(exported)
+    assert storage.get_section("penalty_progressions", dict) == {}
 
 
 @pytest.mark.asyncio

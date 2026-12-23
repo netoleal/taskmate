@@ -381,6 +381,7 @@ def _build_children_summary(coordinator: TaskMateCoordinator, common: dict) -> l
                 **({"praise": pr} if (pr := praise.get(c.id)) else {}),
                 # Warning first: penalties this child has had their warning for.
                 **({"penalty_warnings": pw} if (pw := coordinator.penalty_warnings_for_child(c.id)) else {}),
+                "penalty_previews": coordinator.penalty_previews_for_child(c.id),
                 # Sibling checks: siblings' chores this child is asked to check.
                 **(
                     {"sibling_checks": sc}
