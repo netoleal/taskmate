@@ -20484,7 +20484,7 @@ ${this._renderAiCheckSettings(s)}
               ${this._select(this._t("panel.penalty_progression_window"), "progression_window_type", d.progression_window_type === "rolling" ? "rolling" : "daily", [
                 { v: "daily", l: this._t("panel.penalty_progression_daily") },
                 { v: "rolling", l: this._t("panel.penalty_progression_rolling") },
-              ])}
+              ], "", true)}
               ${d.progression_window_type === "rolling" ? this._field(this._t("panel.penalty_progression_hours"), "progression_window_hours", d.progression_window_hours || 24, "number", this._t("panel.penalty_progression_hours_hint")) : ""}
             ` : ""}
           </section>

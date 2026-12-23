@@ -58,3 +58,33 @@ test("the penalty dialog does not promise the base deduction when the preview di
   assert.doesNotMatch(html, /will deduct 10 points/);
   assert.match(html, /13/);
 });
+
+test("changing the progression window immediately shows or hides its hours field", () => {
+  const p = Object.create(TaskMatePanel.prototype);
+  p._t = key => key;
+  p._esc = String;
+  p._dialogShell = (title, body) => body;
+  p._state = { children: [], chores: [] };
+  p._dialog = {
+    kind: "penalty",
+    mode: "edit",
+    data: { name: "Penalty", points: 10, progression_enabled: true, progression_window_type: "daily" },
+  };
+  let html = p._renderPenBonDialog("penalty");
+  p._render = () => { html = p._renderPenBonDialog("penalty"); };
+  const selectWindow = value => {
+    const select = html.match(/<select\b[^>]*data-field="progression_window_type"[^>]*>/)[0];
+    const dataset = { field: "progression_window_type" };
+    if (select.includes('data-rerender="true"')) dataset.rerender = "true";
+    p._onChange({ target: { dataset, value } });
+  };
+
+  assert.doesNotMatch(html, /data-field="progression_window_hours"/);
+  selectWindow("rolling");
+  assert.match(html, /data-field="progression_window_hours"/);
+  p._onChange({ target: { dataset: { field: "progression_window_hours" }, type: "number", value: "36" } });
+  selectWindow("daily");
+  assert.doesNotMatch(html, /data-field="progression_window_hours"/);
+  selectWindow("rolling");
+  assert.match(html, /data-field="progression_window_hours"[^>]*value="36"/s);
+});
