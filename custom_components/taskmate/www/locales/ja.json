@@ -6072,5 +6072,13 @@
   "skills.error.entity_required": "エンティティを指定してください",
   "skills.editor.title": "タイトル",
   "skills.card_description": "子どものスキル：それぞれのレベル、次のレベルまでの進み具合、まだロック中のお手伝い",
-  "skills.card_name": "TaskMate スキル"
+  "skills.card_name": "TaskMate スキル",
+  "panel.penalty_progression_title": "段階的なペナルティ",
+  "panel.penalty_progression_enable": "段階的な増加を有効にする",
+  "panel.penalty_progression_hint": "繰り返すごとに25%増加し、基本ポイントの2.5倍が上限です。",
+  "panel.penalty_progression_window": "リセット間隔",
+  "panel.penalty_progression_daily": "午前0時",
+  "panel.penalty_progression_rolling": "指定時間の経過後",
+  "panel.penalty_progression_hours": "時間数",
+  "panel.penalty_progression_hours_hint": "1～720時間"
 }

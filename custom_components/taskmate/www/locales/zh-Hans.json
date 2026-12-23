@@ -6072,5 +6072,13 @@
   "skills.error.entity_required": "请指定一个实体",
   "skills.editor.title": "标题",
   "skills.card_description": "孩子的技能：每项的等级、距离下一级的进度，以及仍被锁定的家务",
-  "skills.card_name": "TaskMate 技能"
+  "skills.card_name": "TaskMate 技能",
+  "panel.penalty_progression_title": "递增处罚",
+  "panel.penalty_progression_enable": "启用递增",
+  "panel.penalty_progression_hint": "每次重复增加 25%，最高为基础积分的 2.5 倍。",
+  "panel.penalty_progression_window": "重置周期",
+  "panel.penalty_progression_daily": "午夜时",
+  "panel.penalty_progression_rolling": "经过设定时间后",
+  "panel.penalty_progression_hours": "周期小时数",
+  "panel.penalty_progression_hours_hint": "1–720 小时"
 }

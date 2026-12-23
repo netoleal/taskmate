@@ -6072,5 +6072,13 @@
   "skills.error.entity_required": "Вкажи сутність",
   "skills.editor.title": "Заголовок",
   "skills.card_description": "Навички дитини: рівень у кожній, поступ до наступного та завдання, які ще закриті",
-  "skills.card_name": "TaskMate Навички"
+  "skills.card_name": "TaskMate Навички",
+  "panel.penalty_progression_title": "Прогресивний штраф",
+  "panel.penalty_progression_enable": "Увімкнути збільшення",
+  "panel.penalty_progression_hint": "Збільшується на 25% за кожне повторення, максимум — 2,5× базових балів.",
+  "panel.penalty_progression_window": "Період скидання",
+  "panel.penalty_progression_daily": "Опівночі",
+  "panel.penalty_progression_rolling": "Після спливу часу",
+  "panel.penalty_progression_hours": "Тривалість (години)",
+  "panel.penalty_progression_hours_hint": "Від 1 до 720 годин"
 }

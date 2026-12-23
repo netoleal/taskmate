@@ -6072,5 +6072,13 @@
   "skills.error.entity_required": "Podaj encję",
   "skills.editor.title": "Tytuł",
   "skills.card_description": "Umiejętności dziecka: poziom w każdej, postęp do następnego i obowiązki, które są jeszcze zablokowane",
-  "skills.card_name": "TaskMate – Umiejętności"
+  "skills.card_name": "TaskMate – Umiejętności",
+  "panel.penalty_progression_title": "Rosnąca kara",
+  "panel.penalty_progression_enable": "Włącz narastanie",
+  "panel.penalty_progression_hint": "Wzrasta o 25% przy każdym powtórzeniu, maksymalnie do 2,5× bazowej liczby punktów.",
+  "panel.penalty_progression_window": "Okres resetowania",
+  "panel.penalty_progression_daily": "O północy",
+  "panel.penalty_progression_rolling": "Po upływie ustawionego czasu",
+  "panel.penalty_progression_hours": "Liczba godzin",
+  "panel.penalty_progression_hours_hint": "1–720 godzin"
 }

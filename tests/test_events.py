@@ -14,6 +14,7 @@ from custom_components.taskmate.models import (
     Chore,
     ChoreCompletion,
     Penalty,
+    PointsTransaction,
     Reward,
     RewardClaim,
 )
@@ -46,7 +47,9 @@ def _fired(coord, name):
 
 def test_penalty_applied_event():
     coord = _base_coord()
-    coord.async_remove_points = AsyncMock()
+    coord.async_remove_points = AsyncMock(
+        return_value=PointsTransaction(child_id="c1", points=-10, reason="Penalty: Mess")
+    )
     coord.storage.get_penalty = MagicMock(return_value=Penalty(name="Mess", points=10, id="p1"))
     coord.get_child = MagicMock(return_value=Child(name="Mia", id="c1"))
     run(coord.async_apply_penalty("p1", "c1"))

@@ -20478,14 +20478,14 @@ ${this._renderAiCheckSettings(s)}
             </div>` : ""}
           </section>
           <section class="tm-drawer-sec">
-            <h3 class="tm-drawer-sec-h">📈 Progressive penalty</h3>
-            ${this._switch("Enable progression", "progression_enabled", !!d.progression_enabled, "25% increment; maximum 2.5× base cost", true)}
+            <h3 class="tm-drawer-sec-h">📈 ${this._t("panel.penalty_progression_title")}</h3>
+            ${this._switch(this._t("panel.penalty_progression_enable"), "progression_enabled", !!d.progression_enabled, this._t("panel.penalty_progression_hint"), true)}
             ${d.progression_enabled ? `
-              ${this._select("Reset window", "progression_window_type", d.progression_window_type === "rolling" ? "rolling" : "daily", [
-                { v: "daily", l: "At midnight" },
-                { v: "rolling", l: "After elapsed time" },
+              ${this._select(this._t("panel.penalty_progression_window"), "progression_window_type", d.progression_window_type === "rolling" ? "rolling" : "daily", [
+                { v: "daily", l: this._t("panel.penalty_progression_daily") },
+                { v: "rolling", l: this._t("panel.penalty_progression_rolling") },
               ])}
-              ${d.progression_window_type === "rolling" ? this._field("Window hours", "progression_window_hours", d.progression_window_hours || 24, "number", "1 to 720 hours") : ""}
+              ${d.progression_window_type === "rolling" ? this._field(this._t("panel.penalty_progression_hours"), "progression_window_hours", d.progression_window_hours || 24, "number", this._t("panel.penalty_progression_hours_hint")) : ""}
             ` : ""}
           </section>
           <section class="tm-drawer-sec">

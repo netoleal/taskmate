@@ -6072,5 +6072,13 @@
   "skills.error.entity_required": "Укажи сущность",
   "skills.editor.title": "Заголовок",
   "skills.card_description": "Навыки ребёнка: уровень в каждом, прогресс до следующего и задания, которые пока закрыты",
-  "skills.card_name": "TaskMate: навыки"
+  "skills.card_name": "TaskMate: навыки",
+  "panel.penalty_progression_title": "Прогрессивный штраф",
+  "panel.penalty_progression_enable": "Включить увеличение",
+  "panel.penalty_progression_hint": "При каждом повторе увеличивается на 25%, максимум — 2,5× базовых баллов.",
+  "panel.penalty_progression_window": "Период сброса",
+  "panel.penalty_progression_daily": "В полночь",
+  "panel.penalty_progression_rolling": "По истечении времени",
+  "panel.penalty_progression_hours": "Длительность (часы)",
+  "panel.penalty_progression_hours_hint": "От 1 до 720 часов"
 }

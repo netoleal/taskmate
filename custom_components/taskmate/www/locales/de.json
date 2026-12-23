@@ -6072,5 +6072,13 @@
   "skills.error.entity_required": "Bitte eine Entität angeben",
   "skills.editor.title": "Titel",
   "skills.card_description": "Die Fähigkeiten eines Kindes: die Stufe in jeder, der Fortschritt zur nächsten und noch gesperrte Aufgaben",
-  "skills.card_name": "TaskMate-Fähigkeiten"
+  "skills.card_name": "TaskMate-Fähigkeiten",
+  "panel.penalty_progression_title": "Progressive Strafe",
+  "panel.penalty_progression_enable": "Progression aktivieren",
+  "panel.penalty_progression_hint": "Steigt pro Wiederholung um 25 %; höchstens das 2,5-Fache der Basispunkte.",
+  "panel.penalty_progression_window": "Rücksetzzeitraum",
+  "panel.penalty_progression_daily": "Um Mitternacht",
+  "panel.penalty_progression_rolling": "Nach Ablauf der Zeit",
+  "panel.penalty_progression_hours": "Stunden des Zeitraums",
+  "panel.penalty_progression_hours_hint": "1–720 Stunden"
 }

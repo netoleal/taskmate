@@ -650,9 +650,9 @@ class PointsMixin:
 
     async def async_remove_points(
         self, child_id: str, points: int, reason: str = "", *, reason_key: str = "", reason_params: dict | None = None
-    ) -> None:
+    ) -> PointsTransaction:
         """Remove points from a child (penalty)."""
-        self._remove_points(
+        transaction = self._remove_points(
             child_id,
             points,
             reason=reason,
@@ -664,6 +664,7 @@ class PointsMixin:
 
         if getattr(self, "badges", None) and not (reason or "").startswith("Badge"):
             await self.badges.evaluate_for_child(child_id, "points_changed")
+        return transaction
 
     def _remove_points(
         self,
@@ -1952,6 +1953,7 @@ class PointsMixin:
                 reason_params=reason_params,
                 now=now,
             )
+            applied_points = -transaction.points
             if transaction.points < 0:
                 self._record_penalty_occurrence(penalty, transaction, now)
             self._create_redemption_offer(
@@ -1961,8 +1963,7 @@ class PointsMixin:
                 transaction_id=transaction.id,
             )
         else:
-            before = child.points
-            await self.async_remove_points(
+            transaction = await self.async_remove_points(
                 child_id,
                 penalty.points,
                 reason=f"Penalty: {penalty.name}",
@@ -1970,16 +1971,9 @@ class PointsMixin:
                 reason_params={"name": penalty.name, "penalty_id": penalty.id},
             )
             after = self.get_child(child_id)
-            deducted = max(0, before - (after.points if after else before))
-            transaction_id = ""
-            for transaction in reversed(self.storage.get_points_transactions()):
-                if (
-                    transaction.child_id == child_id
-                    and transaction.reason == f"Penalty: {penalty.name}"
-                    and transaction.reason_params.get("penalty_id") == penalty.id
-                ):
-                    transaction_id = transaction.id
-                    break
+            deducted = -transaction.points
+            transaction_id = transaction.id
+            applied_points = deducted
             self._create_redemption_offer(
                 penalty,
                 after or child,
@@ -2003,7 +1997,7 @@ class PointsMixin:
                 "child_name": child.name,
                 "penalty_id": penalty.id,
                 "penalty_name": penalty.name,
-                "points": penalty.points,
+                "points": applied_points,
                 "timestamp": dt_util.now().isoformat(),
             },
         )

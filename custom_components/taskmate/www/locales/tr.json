@@ -6072,5 +6072,13 @@
   "skills.error.entity_required": "Lütfen bir varlık tanımla",
   "skills.editor.title": "Başlık",
   "skills.card_description": "Bir çocuğun becerileri: her birindeki seviye, sonraki seviyeye ilerleme ve hâlâ kilitli görevler",
-  "skills.card_name": "TaskMate Beceriler"
+  "skills.card_name": "TaskMate Beceriler",
+  "panel.penalty_progression_title": "Kademeli ceza",
+  "panel.penalty_progression_enable": "Artışı etkinleştir",
+  "panel.penalty_progression_hint": "Her tekrarda %25 artar; temel puanın en fazla 2,5 katı olur.",
+  "panel.penalty_progression_window": "Sıfırlama aralığı",
+  "panel.penalty_progression_daily": "Gece yarısında",
+  "panel.penalty_progression_rolling": "Belirlenen süre sonunda",
+  "panel.penalty_progression_hours": "Aralık (saat)",
+  "panel.penalty_progression_hours_hint": "1–720 saat"
 }

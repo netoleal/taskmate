@@ -6072,5 +6072,13 @@
   "skills.error.entity_required": "Angi en enhet",
   "skills.editor.title": "Tittel",
   "skills.card_description": "Et barns ferdigheter: nivået i hver, fremgangen mot det neste og oppgaver som fortsatt er låst",
-  "skills.card_name": "TaskMate Ferdigheter"
+  "skills.card_name": "TaskMate Ferdigheter",
+  "panel.penalty_progression_title": "Progressiv straff",
+  "panel.penalty_progression_enable": "Aktiver progresjon",
+  "panel.penalty_progression_hint": "Øker med 25 % for hver gjentakelse, opptil 2,5× grunnpoengene.",
+  "panel.penalty_progression_window": "Tilbakestillingsperiode",
+  "panel.penalty_progression_daily": "Ved midnatt",
+  "panel.penalty_progression_rolling": "Når tiden har gått",
+  "panel.penalty_progression_hours": "Timer i perioden",
+  "panel.penalty_progression_hours_hint": "1–720 timer"
 }

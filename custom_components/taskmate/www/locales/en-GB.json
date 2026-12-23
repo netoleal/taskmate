@@ -6072,5 +6072,13 @@
   "skills.error.entity_required": "Please define an entity",
   "skills.editor.title": "Title",
   "skills.card_description": "A child's skills: the level in each, progress to the next and chores still locked",
-  "skills.card_name": "TaskMate Skills"
+  "skills.card_name": "TaskMate Skills",
+  "panel.penalty_progression_title": "Progressive penalty",
+  "panel.penalty_progression_enable": "Enable progression",
+  "panel.penalty_progression_hint": "Increases by 25% each time, up to 2.5× the base points.",
+  "panel.penalty_progression_window": "Reset window",
+  "panel.penalty_progression_daily": "At midnight",
+  "panel.penalty_progression_rolling": "After the elapsed time",
+  "panel.penalty_progression_hours": "Window hours",
+  "panel.penalty_progression_hours_hint": "1–720 hours"
 }

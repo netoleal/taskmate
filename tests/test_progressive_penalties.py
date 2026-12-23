@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
@@ -226,6 +227,57 @@ def test_child_and_penalty_isolation() -> None:
     assert [tx.points for tx in pen_transactions] == [-10, -13, -10, -10]
     assert storage.get_child(child_a.id).points == 67
     assert storage.get_child(child_b.id).points == 90
+
+
+def test_concurrent_legacy_penalties_keep_their_offer_transaction_ids() -> None:
+    coord, storage, _ = _make_system()
+    child = run(coord.async_add_child("A"))
+    child.points = 100
+    storage.update_child(child)
+    penalty = run(coord.async_add_penalty("same", 10))
+    offers = []
+    coord._create_redemption_offer = lambda penalty, child, deducted, *, transaction_id="": offers.append(
+        (deducted, transaction_id)
+    )
+
+    original_save = storage.async_save
+
+    async def yielding_save():
+        await asyncio.sleep(0)
+        await original_save()
+
+    storage.async_save = yielding_save
+
+    async def apply_twice():
+        await asyncio.gather(
+            coord.async_apply_penalty(penalty.id, child.id),
+            coord.async_apply_penalty(penalty.id, child.id),
+        )
+
+    run(apply_twice())
+
+    transactions = [tx for tx in storage.get_points_transactions() if tx.reason.startswith("Penalty:")]
+    assert sorted(offers) == sorted((10, tx.id) for tx in transactions)
+
+
+def test_progressive_penalty_event_reports_the_actual_debit() -> None:
+    coord, storage, _ = _make_system()
+    child = run(coord.async_add_child("A"))
+    child.points = 100
+    storage.update_child(child)
+    child_with_few_points = run(coord.async_add_child("B"))
+    child_with_few_points.points = 3
+    storage.update_child(child_with_few_points)
+    penalty = run(coord.async_add_penalty("progressive", 10, progression_enabled=True))
+
+    run(coord.async_apply_penalty(penalty.id, child.id))
+    run(coord.async_apply_penalty(penalty.id, child.id))
+    run(coord.async_apply_penalty(penalty.id, child_with_few_points.id))
+
+    applied_events = [
+        call.args[1] for call in coord.hass.bus.async_fire.call_args_list if call.args[0] == "taskmate_penalty_applied"
+    ]
+    assert [event["points"] for event in applied_events] == [10, 13, 3]
 
 
 def test_warning_partial_and_zero_do_not_advance_incorrectly() -> None:
