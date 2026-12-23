@@ -1975,32 +1975,33 @@ class PointsMixin:
                 transaction_id=transaction.id,
             )
         else:
-            transaction = await self.async_remove_points(
+            transaction = self._remove_points(
                 child_id,
                 penalty.points,
                 reason=f"Penalty: {penalty.name}",
                 reason_key="penalty",
                 reason_params={"name": penalty.name, "penalty_id": penalty.id},
             )
-            after = self.get_child(child_id)
-            deducted = -transaction.points
-            transaction_id = transaction.id
-            applied_points = deducted
+            applied_points = -transaction.points
             self._create_redemption_offer(
                 penalty,
-                after or child,
-                deducted,
-                transaction_id=transaction_id,
+                self.get_child(child_id) or child,
+                applied_points,
+                transaction_id=transaction.id,
             )
         await self.storage.async_save()
         try:
             await self.async_refresh()
         except Exception as err:
+            if not getattr(penalty, "progression_enabled", False):
+                raise
             _LOGGER.error("Penalty refresh failed after save: %s", err)
-        if getattr(penalty, "progression_enabled", False) and getattr(self, "badges", None):
+        if getattr(self, "badges", None):
             try:
                 await self.badges.evaluate_for_child(child_id, "points_changed")
             except Exception as err:
+                if not getattr(penalty, "progression_enabled", False):
+                    raise
                 _LOGGER.error("Penalty badge evaluation failed after save: %s", err)
         self.hass.bus.async_fire(
             "taskmate_penalty_applied",
