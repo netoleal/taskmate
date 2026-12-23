@@ -288,7 +288,7 @@ def test_overview_stays_under_the_cap_with_every_child_holding_reasons():
     )
     common = sensor_module._compute_common(coord)
     children = sensor_module._build_children_summary(coord, common)
-    assert len(json.dumps({"children": children}, default=str).encode()) < MAX_ATTR_BYTES
+    assert len(json.dumps({"children": children}).encode()) < MAX_ATTR_BYTES
 
 
 # ── websocket + mobile action ────────────────────────────────────────────

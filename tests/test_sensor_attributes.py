@@ -258,6 +258,26 @@ def _stress_coordinator():
     coord.penalty_warnings_for_child = MagicMock(return_value=[])
     coord.sibling_checks_for_child = MagicMock(return_value=[])
     coord.chore_reminder_settings = MagicMock(return_value=None)
+    for name in (
+        "quest_progress_for_child",
+        "avatar_options_for_child",
+        "challenge_progress_for_child",
+        "choice_set_progress_for_child",
+        "rejections_for_child",
+        "inspections_for_child",
+        "appeals_for_child",
+        "incoming_gifts",
+        "rewards_to_rate",
+        "penalty_previews_for_child",
+    ):
+        getattr(coord, name).return_value = []
+    for name in ("birthday_summary", "pet_state", "weekly_goal_state", "points_expiry_summary", "screen_time_summary"):
+        getattr(coord, name).return_value = None
+    coord.tour_done.return_value = False
+    coord.roulette_spins_left.return_value = 0
+    coord._is_child_on_vacation.return_value = False
+    coord.mood_on.return_value = ""
+    coord.personal_bests_state.return_value = {}
     # Nobody is on a scheduled away day; home and away has its own tests
     # (test_home_away.py), including what the attribute costs.
     coord.away_back_on = MagicMock(return_value=None)
