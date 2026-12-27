@@ -846,6 +846,9 @@ class Chore:
     # evidence photo and advises the parent. Only with require_photo, and only
     # while a parent has picked an AI entity in Settings.
     ai_photo_check: bool = False
+    # The room the chore belongs to, as free text ("" = none). Only a label
+    # that cards can filter on; the known rooms are the names on the chores.
+    room: str = ""
     id: str = field(default_factory=generate_id)
 
     @classmethod
@@ -949,6 +952,7 @@ class Chore:
             skill_id=str(data.get("skill_id", "") or ""),
             skill_level=_clamp_int(data.get("skill_level"), 0, len(SKILL_LEVEL_STEPS)),
             ai_photo_check=data.get("ai_photo_check") is True,
+            room=clean_chore_room(data.get("room")),
             id=data.get("id") or generate_id(),
         )
 
@@ -1048,6 +1052,8 @@ class Chore:
         # never use it are saved exactly as before.
         if self.term_mode:
             data["term_mode"] = self.term_mode
+        if self.room:
+            data["room"] = self.room
         return data
 
 
@@ -1065,6 +1071,14 @@ SKILL_NAME_MAX = 30
 SKILL_ICON_MAX = 60
 MAX_QUANTITY = 10000
 QUANTITY_UNIT_MAX_LENGTH = 30
+CHORE_ROOM_MAX_LENGTH = 40
+
+
+def clean_chore_room(value: Any) -> str:
+    """A chore's room as stored: trimmed text, cut to the maximum length."""
+    return str(value or "").strip()[:CHORE_ROOM_MAX_LENGTH].rstrip()
+
+
 # The most an early-bird bonus can be worth.
 MAX_EARLY_BIRD_POINTS = 1000
 # The largest points loan a family can allow.
@@ -1746,6 +1760,10 @@ class ChoreCompletion:
     # to a past day would break a streak they are on today), so undoing it must
     # not take a day off the streak either.
     backdated: bool = False
+    # True when this was approved after the child's streak had already counted a
+    # later day, so the approval left the streak alone and undoing it must too.
+    # Decided afresh on every approval.
+    streak_skipped: bool = False
     # How many units the child did on a quantity chore ("12" pages); 0 on
     # every other completion.
     quantity: int = 0
@@ -1832,6 +1850,7 @@ class ChoreCompletion:
             child_undo_allowed=data.get("child_undo_allowed") is True,
             bounty_id=str(data.get("bounty_id", "") or ""),
             backdated=data.get("backdated") is True,
+            streak_skipped=data.get("streak_skipped") is True,
             quantity=_clamp_int(data.get("quantity"), 0, MAX_QUANTITY),
             auto_approved=data.get("auto_approved") is True,
             training=data.get("training") is True,
@@ -1896,6 +1915,8 @@ class ChoreCompletion:
             data["bounty_id"] = self.bounty_id
         if self.backdated:
             data["backdated"] = True
+        if self.streak_skipped:
+            data["streak_skipped"] = True
         if self.quantity:
             data["quantity"] = self.quantity
         if self.auto_approved:

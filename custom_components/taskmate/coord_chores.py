@@ -33,6 +33,7 @@ from .models import (
     ChoreStep,
     ChoreTime,
     PointsTransaction,
+    clean_chore_room,
     clean_handover_note,
     clean_label,
     parse_datetime,
@@ -108,6 +109,7 @@ class ChoresMixin:
         team_points_mode: str = "each",
         team_bonus: int = 0,
         due_time: str = "",
+        room: str = "",
         refresh: bool = True,
     ) -> Chore:
         """Add a new chore.
@@ -179,6 +181,7 @@ class ChoresMixin:
             team_points_mode=team_points_mode,
             team_bonus=max(0, int(team_bonus or 0)),
             due_time=due_time,
+            room=clean_chore_room(room),
         )
         # Cache today's active child so the card can show it immediately
         active = self._compute_active_children(chore, today)
@@ -474,6 +477,7 @@ class ChoresMixin:
         "due_days",
         "recurrence",
         "recurrence_day",
+        "room",
     )
 
     async def async_bulk_edit_chores(self, chore_ids: list[str], changes: dict) -> dict:
@@ -541,12 +545,12 @@ class ChoresMixin:
         ``rating`` (#927) applies the same 1-3 star quality rating to every
         approval in the batch; see ``async_approve_chore``.
         """
-        pending = {c.id for c in self.storage.get_completions() if not c.approved}
-        if completion_ids:
-            # Preserve caller order, drop dupes and anything not currently pending.
-            targets = [cid for cid in dict.fromkeys(completion_ids) if cid in pending]
-        else:
-            targets = [c.id for c in self.storage.get_completions() if not c.approved]
+        # Oldest first, whatever order the caller sent: a streak only moves
+        # forward, so approving the newest day first would leave out the older
+        # ones (#1419). Dupes and anything not currently pending drop out.
+        wanted = set(completion_ids or [])
+        pending = [c for c in self.storage.get_completions() if not c.approved and (not wanted or c.id in wanted)]
+        targets = [c.id for c in sorted(pending, key=lambda c: c.completed_at)]
         rated = {"rating": rating} if rating is not None else {}
         count = 0
         for cid in targets:
@@ -560,7 +564,7 @@ class ChoresMixin:
         self,
         chore_names: list[str],
         points: int = 10,
-        icon: str = "mdi:broom",
+        icon: str = "",
         due_days: list[str] | None = None,
         assigned_to: list[str] | None = None,
         requires_approval: bool = True,
@@ -572,6 +576,14 @@ class ChoresMixin:
         visibility_entity: str = "",
         visibility_state: str = "on",
         visibility_operator: str = "equals",
+        depends_on: list[str] | None = None,
+        difficulty: str = "medium",
+        expires_on: str = "",
+        due_time: str = "",
+        early_bonus: int = 0,
+        late_penalty: int = 0,
+        require_photo: bool = False,
+        room: str = "",
     ) -> list[Chore]:
         """Add multiple chores at once with shared settings."""
         chores = []
@@ -583,8 +595,11 @@ class ChoresMixin:
                 name=name,
                 points=points,
                 description="",
-                due_days=due_days or [],
-                assigned_to=assigned_to or [],
+                icon=icon,
+                # Each chore gets its own copy of every list.
+                due_days=list(due_days or []),
+                assigned_to=list(assigned_to or []),
+                depends_on=list(depends_on or []),
                 requires_approval=requires_approval,
                 time_category=time_category,
                 claim_allowance_minutes=max(0, int(claim_allowance_minutes or 0)),
@@ -594,6 +609,13 @@ class ChoresMixin:
                 visibility_entity=visibility_entity,
                 visibility_state=visibility_state,
                 visibility_operator=visibility_operator,
+                difficulty=difficulty,
+                expires_on=expires_on,
+                due_time=due_time,
+                early_bonus=early_bonus,
+                late_penalty=late_penalty,
+                require_photo=require_photo,
+                room=clean_chore_room(room),
             )
             self.storage.add_chore(chore)
             chores.append(chore)
@@ -651,6 +673,8 @@ class ChoresMixin:
         chore.ai_photo_check = bool(getattr(chore, "ai_photo_check", False)) and bool(
             getattr(chore, "require_photo", False)
         )
+        # Trimmed and cut the same way whichever way the room came in.
+        chore.room = clean_chore_room(getattr(chore, "room", ""))
         today = dt_util.as_local(dt_util.now()).date()
         # Capture pre-update state before storage is mutated below.
         existing = self.storage.get_chore(chore.id)
@@ -2001,6 +2025,9 @@ class ChoresMixin:
                     # A parent has reviewed it: the child can no longer undo
                     # it, whatever the window says (#918).
                     completion.child_undo_allowed = False
+                    # Noted before the award can move the child's last streak
+                    # day, so an undo knows whether there is a day to take off.
+                    completion.streak_skipped = self._is_before_last_streak_day(child, comp_date)
                     self.storage.update_completion(completion)
 
                     total_awarded = await self._award_points(
@@ -2123,7 +2150,8 @@ class ChoresMixin:
         child-stat reversal, the bonus-subtask cascade, the recurrence-window
         reset and one-shot re-enable, and **returns the cascaded bonus-subtask
         completions** so the caller can dispose of them as it sees fit. It does
-        NOT remove or modify the completion records themselves.
+        NOT remove or modify those records or the target; the one thing it can
+        change is ``streak_skipped`` on other completions of the same day.
         """
         completion = target_completion
         child = self.get_child(completion.child_id)
@@ -2142,28 +2170,47 @@ class ChoresMixin:
                 # Only reverse streak for parent completions, and only
                 # when this was the child's sole completion that day —
                 # streaks are day-based, not per-completion. A backdated one
-                # never advanced the streak, so it has nothing to give back.
+                # never advanced the streak, so it has nothing to give back; nor
+                # did one approved after a later day had already counted.
                 # A set time that didn't finish the day never moved the streak;
                 # one that did leaves it standing only if other work that day
-                # (not this chore's other times) still earns it.
+                # (not this chore's other times) still earns it. Nor did one whose
+                # last time was approved too late to count.
                 set_time_chore = self.get_chore(completion.chore_id) if getattr(completion, "time_id", "") else None
-                set_time_moved_streak = set_time_chore is None or self.set_times_full_day(
-                    set_time_chore,
-                    completion.child_id,
-                    dt_util.as_local(completion.completed_at).date(),
-                    approved_only=True,
+                reject_date = dt_util.as_local(completion.completed_at).date()
+                same_day = [
+                    c
+                    for c in completions
+                    if c.id != completion.id
+                    and c.child_id == completion.child_id
+                    and c.approved
+                    and not c.bonus_subtask_id
+                    and dt_util.as_local(c.completed_at).date() == reject_date
+                ]
+                set_time_moved_streak = set_time_chore is None or (
+                    self.set_times_full_day(set_time_chore, completion.child_id, reject_date, approved_only=True)
+                    and not any(c.streak_skipped for c in same_day if c.chore_id == completion.chore_id)
                 )
-                if not completion.bonus_subtask_id and not completion.backdated and set_time_moved_streak:
-                    reject_date = dt_util.as_local(completion.completed_at).date()
-                    other_same_day = any(
-                        c.id != completion.id
-                        and c.child_id == completion.child_id
-                        and c.approved
-                        and not c.bonus_subtask_id
-                        and not (set_time_chore is not None and c.chore_id == completion.chore_id)
-                        and dt_util.as_local(c.completed_at).date() == reject_date
-                        for c in completions
-                    )
+                if (
+                    not completion.bonus_subtask_id
+                    and not completion.backdated
+                    and not completion.streak_skipped
+                    and set_time_moved_streak
+                ):
+                    other_same_day = [
+                        c for c in same_day if set_time_chore is None or c.chore_id != completion.chore_id
+                    ]
+                    # The day stays for as long as other work holds it, so a late
+                    # approval left behind must give it back when it goes in turn.
+                    # With every chore needed, an unfinished day never counted.
+                    if any(c.streak_skipped for c in other_same_day) and (
+                        not self._setting_enabled("streak_requires_all_chores")
+                        or self._all_due_chores_done(child.id, reject_date, include_rotation=True)
+                    ):
+                        for c in other_same_day:
+                            if c.streak_skipped:
+                                c.streak_skipped = False
+                                self.storage.update_completion(c)
                     if not other_same_day:
                         streak_before_undo = child.current_streak or 0
                         child.current_streak = max(0, child.current_streak - 1)
@@ -2442,6 +2489,15 @@ class ChoresMixin:
             # An open inspection of it is void; a redo it was is owed again (#981).
             self._inspection_on_completion_removed(completion_id)
         await self.storage.async_save()
+        if (
+            target_completion
+            and not target_completion.approved
+            and not target_completion.bonus_subtask_id
+            and dt_util.as_local(target_completion.completed_at).date() < dt_util.now().date()
+        ):
+            # Waiting for approval held its day in the streak; without it that
+            # day may be a missed one after all (#1419).
+            await self._async_check_streaks(target_completion.child_id)
         await self.async_refresh()
 
         if target_completion:

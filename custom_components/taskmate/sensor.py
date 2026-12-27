@@ -652,6 +652,10 @@ def _build_chores_list(coordinator: TaskMateCoordinator, common: dict) -> list[d
         term_mode = chore_term_mode(c)
         if term_mode:
             record["term_mode"] = term_mode
+        # Only a chore in a room carries it, for the cards' room filter.
+        room = getattr(c, "room", "")
+        if isinstance(room, str) and room:
+            record["room"] = room
         weather_entity = getattr(c, "weather_entity", "")
         if weather_entity:
             record["weather_entity"] = weather_entity
@@ -1634,9 +1638,9 @@ class TaskMateOverallStatsSensor(_CachedAttrsSensor):
             "today_day_of_week": today_dow,
             "streak_reset_mode": settings.get("streak_reset_mode", "reset"),
             "weekend_multiplier": _safe_float(settings.get("weekend_multiplier"), 2.0),
-            "streak_milestones_enabled": settings.get("streak_milestones_enabled", "true") == "true",
+            "streak_milestones_enabled": settings.get("streak_milestones_enabled", "true") in (True, "true"),
             "streak_milestones": settings.get("streak_milestones", "3:5, 7:10, 14:20, 30:50, 60:100, 100:200"),
-            "perfect_week_enabled": settings.get("perfect_week_enabled", "true") == "true",
+            "perfect_week_enabled": settings.get("perfect_week_enabled", "true") in (True, "true"),
             "perfect_week_bonus": _safe_int(settings.get("perfect_week_bonus"), 50),
             "streak_requires_all_chores": settings.get("streak_requires_all_chores", "false") in (True, "true"),
             "streak_freeze_max": max(0, _safe_int(settings.get("streak_freeze_max"), 2)),

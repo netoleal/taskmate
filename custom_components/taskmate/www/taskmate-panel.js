@@ -496,7 +496,7 @@ class TaskMatePanel extends HTMLElement {
     this._bulkMode = false;         // chores multi-select mode
     this._bulkSel = new Set();      // selected chore ids for bulk actions
     this._choreSort = null;         // Earn table: {key, dir} from a header click (#1173)
-    this._choreFilt = {};           // Earn table: {child, period, schedule, approval, status}
+    this._choreFilt = {};           // Earn table: {child, period, schedule, approval, status, room}
     // Today (#966) is the home page.
     this._activeTab = "today";
     this._mobileNavOpen = false;     // mobile section-picker dropdown state
@@ -3106,6 +3106,7 @@ class TaskMatePanel extends HTMLElement {
   _openBulkAddDialog() {
     this._openDialog({ kind: "bulk-chore", mode: "add", data: {
       chore_names: "",
+      room: "",
       points: 10,
       assigned_to: [],
       requires_approval: true,
@@ -3126,14 +3127,20 @@ class TaskMatePanel extends HTMLElement {
       chore_names: names,
       points: Number(d.points) || 10,
       assigned_to: d.assigned_to || [],
-      depends_on: d.depends_on || [],
       requires_approval: !!d.requires_approval,
       time_category: d.time_category || "anytime",
       schedule_mode: d.schedule_mode || "specific_days",
       due_days: d.due_days || [],
       daily_limit: Number(d.daily_limit) || 1,
       completion_sound: d.completion_sound || "coin",
-      icon: d.icon || "",
+      // Only the settings this dialog shows (#1392): an unknown key fails the call.
+      difficulty: d.difficulty || "medium",
+      expires_on: typeof d.expires_on === "string" ? d.expires_on : "",
+      due_time: typeof d.due_time === "string" ? d.due_time : "",
+      early_bonus: Number(d.early_bonus) || 0,
+      late_penalty: Number(d.late_penalty) || 0,
+      require_photo: !!d.require_photo,
+      room: (d.room || "").trim(),
     });
     if (!ok) { this._showToast("err", this._t("panel.toast_bulk_add_failed", {error: err})); return; }
     this._closeDialog(true);
@@ -3196,6 +3203,7 @@ class TaskMatePanel extends HTMLElement {
       ch_assigned: false, assigned_to: [...(first.assigned_to || [])],
       ch_approval: false, requires_approval: !!first.requires_approval,
       ch_period: false, time_category: first.time_category || "anytime",
+      ch_room: false, room: first.room || "",
       ch_schedule: false,
       schedule_mode: first.schedule_mode === "recurring" ? "recurring" : "specific_days",
       due_days: [...(first.due_days || [])],
@@ -3210,6 +3218,7 @@ class TaskMatePanel extends HTMLElement {
     if (d.ch_assigned) changes.assigned_to = [...(d.assigned_to || [])];
     if (d.ch_approval) changes.requires_approval = !!d.requires_approval;
     if (d.ch_period) changes.time_category = d.time_category || "anytime";
+    if (d.ch_room) changes.room = (d.room || "").trim();
     if (d.ch_schedule) {
       changes.schedule_mode = d.schedule_mode === "recurring" ? "recurring" : "specific_days";
       if (changes.schedule_mode === "specific_days") changes.due_days = [...(d.due_days || [])];
@@ -3263,6 +3272,8 @@ class TaskMatePanel extends HTMLElement {
               </div>`)),
         block(this._switch(this._t("panel.bulk_edit_period"), "ch_period", d.ch_period, "", true), d.ch_period,
           this._select(this._t("panel.chore_time_category_label"), "time_category", d.time_category, this._timeCategoryOptions())),
+        block(this._switch(this._t("panel.bulk_edit_room"), "ch_room", d.ch_room, "", true), d.ch_room,
+          this._roomField(d.room, "panel.bulk_edit_room_hint")),
         block(this._switch(this._t("panel.bulk_edit_approval"), "ch_approval", d.ch_approval, "", true), d.ch_approval,
           this._switch(this._t("panel.chore_approval_label"), "requires_approval", d.requires_approval)),
       ].join(""),
@@ -3281,7 +3292,7 @@ class TaskMatePanel extends HTMLElement {
 
   _openChoreDialog(id) {
     const blank = {
-      name: "", description: "", points: 10,
+      name: "", description: "", room: "", points: 10,
       task_type: "standard",
       timed_rate_points: 10, timed_rate_minutes: 5, timed_max_daily_minutes: 0,
       assigned_to: [], requires_approval: true,
@@ -3592,6 +3603,7 @@ class TaskMatePanel extends HTMLElement {
     const base = {
       name: d.name.trim(),
       description: d.description || "",
+      room: (d.room || "").trim(),
       icon: d.icon || "",
       image_url: d.image_url || "",
       reference_image_url: d.reference_image_url || "",
@@ -11995,6 +12007,10 @@ class TaskMatePanel extends HTMLElement {
     const raw = this._state.chores || [];
     const all = this._sortChoresByDisplayOrder(raw);
     const childById = Object.fromEntries((this._state.children || []).map(c => [c.id, c]));
+    // A room picked in the filter can be renamed or cleared off its last chore.
+    if (this._choreFilt?.room && !this._roomFilterOptions(all).some(o => o.v === this._choreFilt.room)) {
+      this._choreFilt = { ...this._choreFilt, room: "" };
+    }
     const chores = this._choreView(this._filterByName(all), childById);
     const filtered = this._choreFiltActive();
     return `
@@ -12090,7 +12106,37 @@ class TaskMatePanel extends HTMLElement {
     if (f.schedule && this._choreScheduleKind(c) !== f.schedule) return false;
     if (f.approval && (!!c.requires_approval) !== (f.approval === "yes")) return false;
     if (f.status && (c.enabled !== false) !== (f.status === "enabled")) return false;
+    if (f.room && this._roomFilterValue(c.room) !== f.room) return false;
     return true;
+  }
+
+  /** The rooms in use, as the cards list them: one of each, first spelling kept, sorted. */
+  _choreRooms(chores = (this._state && this._state.chores) || []) {
+    const byKey = new Map();
+    for (const c of chores) {
+      const value = this._roomFilterValue(c.room);
+      if (value !== "none" && !byKey.has(value)) byKey.set(value, c.room.trim());
+    }
+    return [...byKey.values()].sort((a, b) => a.localeCompare(b));
+  }
+
+  // "none", or the room behind a prefix so no room name can be mistaken for it.
+  _roomFilterValue(room) {
+    const key = String(room || "").trim().toLowerCase();
+    return key ? `room:${key}` : "none";
+  }
+
+  /** Empty until some chore has a room, so the filter only shows once it is of use. */
+  _roomFilterOptions(chores) {
+    const rooms = this._choreRooms(chores);
+    return rooms.length
+      ? [{ v: "none", l: this._t("panel.chore_filt_no_room") }, ...rooms.map(room => ({ v: this._roomFilterValue(room), l: room }))]
+      : [];
+  }
+
+  _roomField(value, hintKey = "panel.chore_room_hint") {
+    return this._field(this._t("panel.chore_room_label"), "room", value, "text", this._esc(this._t(hintKey)),
+      { suggestions: this._choreRooms(), maxlength: 40 });
   }
 
   _choreSortValue(c, key, childById) {
@@ -12144,6 +12190,7 @@ class TaskMatePanel extends HTMLElement {
       </select></label>`;
     const periods = this._timeCategoryOptions();
     if (all.some(c => (c.times || []).length)) periods.push({ v: "__times__", l: this._t("panel.chore_filt_set_times") });
+    const rooms = this._roomFilterOptions(all);
     const cur = this._choreSort ? `${this._choreSort.key}:${this._choreSort.dir}` : "";
     const cols = [["name", "panel.chore_table_name"], ["points", "panel.chore_table_points"], ["period", "panel.chore_table_period"],
       ["assigned", "panel.chore_table_assigned"], ["mode", "panel.chore_table_mode"], ["current", "panel.chore_table_current"],
@@ -12174,6 +12221,7 @@ class TaskMatePanel extends HTMLElement {
         { v: "enabled", l: this._t("panel.chore_status_enabled") },
         { v: "disabled", l: this._t("panel.chore_status_disabled") },
       ])}
+      ${rooms.length ? sel("room", this._t("panel.chore_room_label"), rooms) : ""}
       ${this._choreFiltActive() ? `<span class="tm-filt-count">${this._ltrNums(this._t("panel.chore_filt_count", { shown: this._fmtNum(shown), total: this._fmtNum(all.length) }))}</span>
         <button type="button" class="tm-btn tm-btn-sm" data-act="chore-filt-clear">${this._t("panel.chore_filt_clear")}</button>` : ""}
     </div>`;
@@ -12213,13 +12261,16 @@ class TaskMatePanel extends HTMLElement {
     const trainingPill = Number(c.training_times) > 0
       ? ` <span class="tm-pill tm-pill-info" title="${this._esc(this._t("panel.chore_training_pill_title", { count: Number(c.training_times) }))}">🎓 ${this._t("panel.chore_training_pill")}</span>`
       : "";
+    const roomPill = c.room
+      ? ` <span class="tm-pill tm-room-pill" title="${this._esc(this._t("panel.chore_room_label"))}"><ha-icon icon="mdi:map-marker-outline" aria-hidden="true"></ha-icon>${this._esc(c.room)}</span>`
+      : "";
     const modeBadge = c.assignment_mode && c.assignment_mode !== "everyone"
       ? `<span class="tm-pill tm-pill-${this._esc(c.assignment_mode)}">${this._t(`panel.assign_${c.assignment_mode}_short`)}</span>` : "";
     const nameCell = renaming
       ? `<input class="tm-inline-input" type="text" data-field="_inlineRename" value="${this._esc(this._inlineRename.value)}" autofocus>
          <button type="button" class="tm-icon-btn" data-act="rename-chore-commit" title="${this._t("panel.tooltip_save")}" aria-label="${this._t("panel.tooltip_save")}">✓</button>
          <button type="button" class="tm-icon-btn" data-act="rename-chore-cancel" title="${this._t("panel.tooltip_cancel")}" aria-label="${this._t("panel.tooltip_cancel")}">✕</button>`
-      : `<strong data-rename="chore" data-id="${this._esc(c.id)}" title="${this._t("panel.tooltip_rename")}">${this._esc(c.name)}</strong>${this._idBadge(c.id)}${trainingPill}`;
+      : `<strong data-rename="chore" data-id="${this._esc(c.id)}" title="${this._t("panel.tooltip_rename")}">${this._esc(c.name)}</strong>${this._idBadge(c.id)}${roomPill}${trainingPill}`;
     return `
       <tr class="tm-row ${c.enabled === false ? "tm-row-disabled" : ""}">
         ${this._bulkMode ? `<td><input type="checkbox" data-act="bulk-toggle-row" data-id="${this._esc(c.id)}" ${this._bulkSel.has(c.id) ? "checked" : ""}></td>` : ""}
@@ -17013,6 +17064,12 @@ class TaskMatePanel extends HTMLElement {
     if (typeof requestAnimationFrame === "function") requestAnimationFrame(go); else go();
   }
 
+  // A switch that is on until someone turns it off: get_state leaves a setting
+  // out until it is saved, and older data holds "true"/"false" strings.
+  _onByDefault(value) {
+    return value == null || value === true || value === "true";
+  }
+
   // A [data-setting] field's value, read the way _doSaveSettings reads it.
   _settingValue(el) {
     const type = el.getAttribute("type") || el.type;
@@ -17830,11 +17887,11 @@ ${this._renderAiCheckSettings(s)}
           <div class="tm-section-body">
             <div class="tm-setting-row">
               <div class="tm-setting-label">${this._t("panel.settings_streak_milestones_label")}<small>${this._t("panel.settings_streak_milestones_hint")}</small></div>
-              <ha-switch data-setting="streak_milestones_enabled" ${s.streak_milestones_enabled ? "checked" : ""}></ha-switch>
+              <ha-switch data-setting="streak_milestones_enabled" ${this._onByDefault(s.streak_milestones_enabled) ? "checked" : ""}></ha-switch>
             </div>
             <div class="tm-setting-row">
               <div class="tm-setting-label">${this._t("panel.settings_perfect_week_label")}<small>${this._t("panel.settings_perfect_week_hint")}</small></div>
-              <ha-switch data-setting="perfect_week_enabled" ${s.perfect_week_enabled ? "checked" : ""}></ha-switch>
+              <ha-switch data-setting="perfect_week_enabled" ${this._onByDefault(s.perfect_week_enabled) ? "checked" : ""}></ha-switch>
             </div>
             <div class="tm-setting-row">
               <div class="tm-setting-label">${this._t("panel.settings_perfect_week_all_chores_label")}<small>${this._t("panel.settings_perfect_week_all_chores_hint")}</small></div>
@@ -19680,6 +19737,7 @@ ${this._renderAiCheckSettings(s)}
             ${this._iconPickerField(this._t("panel.chore_icon_label"), "icon", d.icon)}
           ${this._choreImageField(d.image_url || "")}
           </div>`,
+          this._roomField(d.room),
           this._select(this._t("panel.chore_task_type_label"), "task_type", d.task_type || "standard", [
             { v: "standard", l: this._t("panel.chore_task_type_standard") },
             { v: "timed", l: this._t("panel.chore_task_type_timed") },
@@ -20646,6 +20704,7 @@ ${this._renderAiCheckSettings(s)}
             <span class="tm-field-hint">${this._t("panel.bulk_leave_empty_hint")}</span>
           </div>
         ` : "",
+        this._roomField(d.room),
         this._select(this._t("panel.chore_time_category_label"), "time_category", d.time_category, this._timeCategoryOptions()),
         this._select(this._t("panel.chore_schedule_mode_label"), "schedule_mode", d.schedule_mode, SCHEDULE_MODES, "", true),
         d.schedule_mode === "specific_days" ? `
@@ -20736,7 +20795,10 @@ ${this._renderAiCheckSettings(s)}
       </div>`;
   }
 
-  _field(label, name, value, type = "text", hintHtml = "") {
+  // `suggestions` offers a list of values to pick from while leaving the box
+  // free for anything else.
+  _field(label, name, value, type = "text", hintHtml = "", { suggestions = null, maxlength = 0 } = {}) {
+    const listId = suggestions ? `tm-suggest-${name}` : "";
     return `
       <div class="tm-field">
         <span class="tm-field-label">${this._esc(label)}</span>
@@ -20744,8 +20806,9 @@ ${this._renderAiCheckSettings(s)}
           class="tm-input"
           data-field="${name}"
           value="${this._esc(value == null ? "" : value)}"
-          ${type === "number" ? 'type="number"' : 'type="text"'}
+          ${type === "number" ? 'type="number"' : 'type="text"'}${maxlength ? ` maxlength="${maxlength}"` : ""}${listId ? ` list="${listId}" autocomplete="off"` : ""}
         >
+        ${listId ? `<datalist id="${listId}">${suggestions.map(v => `<option value="${this._esc(v)}"></option>`).join("")}</datalist>` : ""}
         ${hintHtml ? `<span class="tm-field-hint">${hintHtml}</span>` : ""}
       </div>`;
   }
@@ -22619,6 +22682,7 @@ ${this._renderAiCheckSettings(s)}
       .tm-chores-table .tm-pill-dot::before { display: none; }
       .tm-chores-table .tm-pill-first_come, .tm-chores-table .tm-pill-alternating, .tm-chores-table .tm-pill-random, .tm-chores-table .tm-pill-balanced, .tm-chores-table .tm-pill-warn { color: var(--tm-text); }
       .tm-chores-table .tm-pill + .tm-pill { margin-inline-start: 8px; }
+      .tm-chores-table .tm-room-pill { --mdc-icon-size: 14px; margin-inline-start: 6px; overflow-wrap: anywhere; }
       .tm-pill-dot::before {
         content: ""; width: 5px; height: 5px; border-radius: 50%;
         background: currentColor;
