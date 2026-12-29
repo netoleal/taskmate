@@ -80,12 +80,15 @@ test("a progressive penalty confirms without claiming an unverified debit", asyn
 });
 
 for (const design of ["classic", "playroom", "console", "cleanpro", "accessible", "graphite"]) {
-  test(`${design}: a warning-only penalty does not look like a deduction`, () => {
+  for (const [kind, warning_only, name, classicPoints, designedPoints] of [
+    ["a warning-only penalty shows no deduction", true, "Warning: Mess", "0", "0"],
+    ["a progressive penalty shows its next cost", false, "Mess", "13", "-13"],
+  ]) test(`${design}: ${kind}`, () => {
     const tag = "taskmate-penalties-warning-card";
     const loaded = loadCard("taskmate-incentive-card.js", {
       transform: src => src.replace("export function createIncentiveCard", "function createIncentiveCard")
         + `\ncreateIncentiveCard({ tag: "${tag}", kind: "penalty", idKey: "penalty_id", i18n: "penalties", attr: "penalties",`
-        + ` icon: "mdi:alert", headerIcon: "mdi:alert", applyIcon: "mdi:minus", sign: "-", dpts: (n) => "-" + n,`
+        + ` icon: "mdi:alert", headerIcon: "mdi:alert", applyIcon: "mdi:minus", sign: "", dpts: (n) => "-" + n,`
         + ` accent: "#000", designHd: "#000", designIcons: {}, cardName: "x", cardDesc: "x", bannerName: "X", bannerColor: "#000" });`,
       sandbox: { console: { info() {}, log() {}, warn() {}, error() {} } },
     });
@@ -94,12 +97,14 @@ for (const design of ["classic", "playroom", "console", "cleanpro", "accessible"
     card.hass = {
       language: "en", user: { is_admin: true },
       states: { [OVERVIEW]: { state: "ok", attributes: {
-        children: [{ id: "k1", name: "Ella", penalty_previews: [{ penalty_id: "p1", next_points: 13, warning_only: true }] }],
+        children: [{ id: "k1", name: "Ella", penalty_previews: [{ penalty_id: "p1", next_points: 13, warning_only }] }],
         penalties: [{ id: "p1", name: "Mess", points: 10 }],
       } } },
     };
     const markup = render(card.render()).markup;
-    assert.match(markup, /Warning: Mess/);
-    assert.doesNotMatch(markup, /-13/);
+    // The warning is the row's title; in the fixed-width points badge it breaks the layout.
+    assert.equal(markup.match(/class="(?:bonus|d|d-cn|d-cp)-name">([^<]*)</)[1], name);
+    assert.equal(markup.match(/class="(?:points-value|d-pts|num d-cn-pts|num d-cp-pts)">([^<]*)</)[1],
+      design === "classic" ? classicPoints : designedPoints);
   });
 }
