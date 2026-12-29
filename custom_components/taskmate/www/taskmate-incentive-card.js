@@ -545,6 +545,15 @@ export function createIncentiveCard(P) {
       return (child.penalty_previews || []).find(p => p.penalty_id === penalty.id) || null;
     }
 
+    // The name and points a row shows: a first warning takes no points.
+    _shown(b) {
+      const preview = this._getPenaltyPreview(b);
+      if (!preview) return b;
+      return preview.warning_only
+        ? { name: this._t("child.penalty_warning_title", { name: b.name }), points: 0 }
+        : { name: b.name, points: preview.next_points };
+    }
+
     _selectChild(id) {
       this._selectedChildId = id;
       this._editingBonus = null;
@@ -680,19 +689,18 @@ export function createIncentiveCard(P) {
       const isLoading = this._loading[b.id];
       const child = this._getSelectedChild();
       const pointsName = this._getPointsName();
-      const preview = this._getPenaltyPreview(b);
-      const displayPoints = preview?.next_points ?? b.points;
+      const shown = this._shown(b);
 
       return html`
         <div class="bonus-row" data-bonus-id="${b.id}">
           <div class="points-badge">
             <ha-icon icon="${b.icon || P.icon}"></ha-icon>
-            <div class="points-value">${preview?.warning_only ? this._t("child.penalty_warning_title", { name: b.name }) : `${P.sign}${__tmNum(this.hass, displayPoints)}`}</div>
-            ${preview?.warning_only ? "" : html`<div class="points-label">${pointsName}</div>`}
+            <div class="points-value">${P.sign}${__tmNum(this.hass, shown.points)}</div>
+            <div class="points-label">${pointsName}</div>
           </div>
 
           <div class="bonus-info">
-            <div class="bonus-name">${b.name}</div>
+            <div class="bonus-name">${shown.name}</div>
             ${b.description ? html`<div class="bonus-description">${b.description}</div>` : ""}
           </div>
 
@@ -1008,17 +1016,16 @@ export function createIncentiveCard(P) {
     _renderDesignedRow(b, design) {
       const isEditing = this._editingBonus?.id === b.id;
       const accent = P.designAccent;
-      const preview = this._getPenaltyPreview(b);
-      const pv = preview?.warning_only
-        ? this._t("child.penalty_warning_title", { name: b.name })
-        : P.dpts(preview?.next_points ?? b.points, (v) => __tmNum(this.hass, v));
+      const shown = this._shown(b);
+      const fmt = (v) => __tmNum(this.hass, v);
+      const pv = shown.points === 0 ? fmt(0) : P.dpts(shown.points, fmt);
 
       let row;
       if (design === "playroom") {
         row = html`
           <div class="d-pl-row" style="--d-accent:${accent}" data-bonus-id="${b.id}">
             <div class="d-ic">${this._designIcon(b)}</div>
-            <div class="d-name">${b.name}</div>
+            <div class="d-name">${shown.name}</div>
             <div class="d-pts">${pv}</div>
             ${this._editMode ? this._designEditActions(b) : this._designApplyBtn(b, "good")}
           </div>`;
@@ -1028,8 +1035,8 @@ export function createIncentiveCard(P) {
           <div class="d-cn-row" style="--d-accent:${accent}" data-bonus-id="${b.id}">
             <div class="d-cn-ic">${this._designIcon(b)}</div>
             <div class="d-cn-mid">
-              <div class="d-cn-name">${b.name}</div>
-              <div class="num muted d-cn-sub">${pv}${preview?.warning_only ? "" : ` ${pointsName}`}${b.description ? html` · ${b.description}` : ""}</div>
+              <div class="d-cn-name">${shown.name}</div>
+              <div class="num muted d-cn-sub">${pv} ${pointsName}${b.description ? html` · ${b.description}` : ""}</div>
             </div>
             <div class="num d-cn-pts">${pv}</div>
             ${this._editMode ? this._designEditActions(b) : this._designApplyBtn(b, "good sm")}
@@ -1038,7 +1045,7 @@ export function createIncentiveCard(P) {
         row = html`
           <div class="d-cp-row" style="--d-accent:${accent}" data-bonus-id="${b.id}">
             <div class="d-cp-ic">${this._designIcon(b)}</div>
-            <div class="d-cp-name">${b.name}</div>
+            <div class="d-cp-name">${shown.name}</div>
             <div class="num d-cp-pts">${pv}</div>
             ${this._editMode ? this._designEditActions(b) : this._designApplyBtn(b, "sm")}
           </div>`;
