@@ -36,6 +36,7 @@ from .models import (
     clean_chore_room,
     clean_handover_note,
     clean_label,
+    is_postponed_copy,
     parse_datetime,
     validate_chore_steps,
     validate_chore_times,
@@ -410,6 +411,7 @@ class ChoresMixin:
         data["moved_occurrences"] = {}
         data["disabled_for"] = []
         data["enabled"] = True
+        data["postponed_from"] = ""
 
         today = dt_util.as_local(dt_util.now()).date()
         if data.get("schedule_mode") == "one_shot":
@@ -697,7 +699,8 @@ class ChoresMixin:
                 or getattr(chore, "assignment_rotation_period", "")
             )
         ):
-            chore.assignment_rotation_anchor = today.isoformat()
+            # An occurrence moved onto today counts from its original day (#1430).
+            chore.assignment_rotation_anchor = self.occurrence_origin(chore, today).isoformat()
         # Persist the incoming chore so _compute_daily_assignments sees the
         # latest pool / mode / etc. when applying group policies.
         self.storage.update_chore(chore)
@@ -896,7 +899,8 @@ class ChoresMixin:
         """Set the chore's rotation to start with the given child today.
 
         - alternating: reorder `assigned_to` so the chosen child is day-0, and
-          reset the rotation anchor to today.
+          reset the rotation anchor to today (or to the original day of an
+          occurrence that was moved onto today).
         - random / balanced: override today's cached assignment only; the
           deterministic hash takes over tomorrow.
         """
@@ -918,7 +922,8 @@ class ChoresMixin:
             # matches storage.get_children() order, which we preserve by
             # materializing assigned_to to the full pool here.
             chore.assigned_to = [child_id] + [c for c in pool if c != child_id]
-            chore.assignment_rotation_anchor = today.isoformat()
+            # An occurrence moved onto today counts from its original day (#1430).
+            chore.assignment_rotation_anchor = self.occurrence_origin(chore, today).isoformat()
 
         # Any previous skip or approved swap is wiped — manual start is an
         # explicit reset, and a lingering swap override would outrank the
@@ -3405,13 +3410,17 @@ class ChoresMixin:
             await self.async_refresh()
 
     async def _async_expire_one_shot_chores(self) -> None:
-        """Soft-disable one-shot chores whose created_date is before today."""
+        """Soft-disable one-shot chores whose created_date is before today.
+
+        A postponed copy (#1427) is left for async_retire_postponed_copies,
+        which runs once the night's missed mandatory chores have been found.
+        """
 
         today = dt_util.as_local(dt_util.now()).date()
         changed = False
 
         for chore in self.storage.get_chores():
-            if getattr(chore, "schedule_mode", "specific_days") != "one_shot":
+            if getattr(chore, "schedule_mode", "specific_days") != "one_shot" or is_postponed_copy(chore):
                 continue
             if not getattr(chore, "enabled", True):
                 continue
