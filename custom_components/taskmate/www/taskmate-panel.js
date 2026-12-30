@@ -560,10 +560,9 @@ class TaskMatePanel extends HTMLElement {
   }
 
   async _ensureHaComponents() {
-    if (customElements.get("ha-textfield")) return;
+    if (customElements.get("ha-switch") && customElements.get("ha-icon-picker")) return;
     try { await window.loadCardHelpers?.(); } catch (_) {}
     await Promise.all([
-      customElements.whenDefined("ha-textfield").catch(() => {}),
       customElements.whenDefined("ha-switch").catch(() => {}),
       customElements.whenDefined("ha-icon-picker").catch(() => {}),
     ]);
@@ -1085,6 +1084,7 @@ class TaskMatePanel extends HTMLElement {
     if (act.startsWith("fb-")) { this._fbClick(t, e); return; }
     if (act.startsWith("man-")) { this._manualClick(t, e); return; }
     if (act.startsWith("pl-")) { this._plClick(t, e); return; }
+    if (act.startsWith("ga-")) { this._gaClick(t); return; }
     // Setup wizard (#980) actions all start "wz-".
     if (act.startsWith("wz-")) { this._wizardAct(t, e); return; }
     // 📚 Library actions all start "lib-".
@@ -1902,6 +1902,7 @@ class TaskMatePanel extends HTMLElement {
     if (t.dataset.houseSwitch || t.dataset.houseEvent || t.dataset.houseColor) { this._houseChanged(t); return; }
     if (t.dataset.fbField) { this._fbInput(t); return; }
     if (t.dataset.libIn) { this._libInput(t, true); return; }
+    if (t.dataset.gaIn) { this._gaInput(t); return; }
     if (t.dataset.csviMap) { this._csvImportRemap(t.dataset.csviMap, Number(t.value)); return; }
     if (t.dataset.export) {
       (this._exportDraft || (this._exportDraft = this._exportDefaults()))[t.dataset.export] = t.value || "";
@@ -12483,7 +12484,10 @@ class TaskMatePanel extends HTMLElement {
   }
 
   _plTodayIso() {
-    const d = new Date();
+    return this._plLocalIso(new Date());
+  }
+
+  _plLocalIso(d) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   }
 
@@ -12649,6 +12653,8 @@ class TaskMatePanel extends HTMLElement {
       Object.assign(n, this._plSeriesPatch(c, op.from, op.to));
     } else if (op.kind === "assign") {
       n.assigned_to = [op.to];
+    } else if (op.kind === "extra") {
+      n._plExtras = [...(c._plExtras || []), { child_id: op.child, date: op.to, mandatory: op.mandatory }];
     }
     return n;
   }
@@ -12681,6 +12687,7 @@ class TaskMatePanel extends HTMLElement {
       moves.push({ origin: k, date: Object.prototype.hasOwnProperty.call(now, k) ? now[k] : k });
     }
     if (moves.length) p.moves = moves;
+    if ((cur._plExtras || []).length) p.extras = cur._plExtras.map(e => ({ ...e }));
     return p;
   }
 
@@ -12743,6 +12750,14 @@ class TaskMatePanel extends HTMLElement {
       }),
     }));
     const onWeek = new Set(cols.flatMap(col => col.items.map(it => it.c.id)));
+    // Extra goes that are planned but not saved yet (#1429).
+    for (const col of cols) {
+      for (const c of chores) {
+        for (const e of c._plExtras || []) {
+          if (e.date === col.iso) col.items.push({ c, iso: col.iso, doers: [e.child_id], who: e.child_id, extra: true });
+        }
+      }
+    }
     const off = active.filter(c => !onWeek.has(c.id));
     for (const col of cols) {
       col.points = {};
@@ -12762,7 +12777,8 @@ class TaskMatePanel extends HTMLElement {
   }
 
   // What dropping chore ``c`` (as planned so far) onto ``to`` means.
-  // Returns {ops}, {ask: "series", …} for a repeating chore, or {error}.
+  // Returns {ops}, {ask, …} for a chore that repeats ("days" for one on set
+  // weekdays, "series" for its own rhythm), or {error}.
   _plDropOps({ c, from, to, copy, toChild, today }) {
     const mode = c.schedule_mode || "specific_days";
     let assign = null;
@@ -12789,8 +12805,11 @@ class TaskMatePanel extends HTMLElement {
       if (copy) return { error: "copy_series" };
       if (to < today || from < today) return { error: "past" };
       ops = [{ kind: "once", id: c.id, origin: this._plOrigin(c, from), to }];
+      // As with "This week only": the assignment, which is for good, stays.
+      if (tail.length) { tail.length = 0; note = "once_assign"; }
     } else if (mode === "specific_days" && (c.due_days || []).length) {
-      ops = [{ kind: "days", id: c.id, from: from ? this._plDayName(from) : null, to: this._plDayName(to), copy: !!copy || !from }];
+      if (from && !copy) return { ask: "days", id: c.id, from, to, tail, note, onceOk: to >= today && from >= today };
+      ops = [{ kind: "days", id: c.id, from: from ? this._plDayName(from) : null, to: this._plDayName(to), copy: true }];
     } else if (mode === "specific_days") {
       return { error: "daily" };
     } else if (mode === "recurring") {
@@ -12806,9 +12825,10 @@ class TaskMatePanel extends HTMLElement {
   }
 
   _plSeriesOps(c, choice, from, to, today) {
-    const op = choice === "once"
-      ? { kind: "once", id: c.id, origin: this._plOrigin(c, from), to }
-      : { kind: "series", id: c.id, from: from || null, to };
+    let op;
+    if (choice === "once") op = { kind: "once", id: c.id, origin: this._plOrigin(c, from), to };
+    else if (choice === "days") op = { kind: "days", id: c.id, from: this._plDayName(from), to: this._plDayName(to), copy: false };
+    else op = { kind: "series", id: c.id, from: from || null, to };
     const after = this._plApplyOp(c, op);
     return this._plOccurs(after, to, today) ? [op] : null;
   }
@@ -12851,6 +12871,7 @@ class TaskMatePanel extends HTMLElement {
         ? this._t("planner.change_series", { chore, from: this._plShort(op.from), to: this._plShort(op.to) })
         : this._t("planner.change_series_start", { chore, date: this._plShort(op.to) });
     }
+    if (op.kind === "extra") return this._t("planner.change_again", { chore, child: this._plKidName(op.child), day: this._plShort(op.to) });
     const from = op.from.length ? op.from.map(id => this._plKidName(id)).join(", ") : this._t("planner.everyone");
     return this._t("planner.change_assign", { chore, from, to: this._plKidName(op.to) });
   }
@@ -12883,18 +12904,28 @@ class TaskMatePanel extends HTMLElement {
     const kids = this._plKids();
     const scope = this._plScope();
     const view = this._plWeekView(working, week, today, picks, kids);
-    const changed = new Set(S.ops.map(op => op.id));
+    // An extra has its own card; the chore it is taken from doesn't change.
+    const changed = new Set(S.ops.filter(op => op.kind !== "extra").map(op => op.id));
     const initials = this._plInitials(kids);
     const days = view.days.map(d => d.iso);
     const sel = days.includes(S.day) ? S.day : (days.includes(today) ? today : days[0]);
     const end = days[6];
     const weekLabel = `${this._plFmt(week, { day: "numeric", month: "short" })} – ${this._plFmt(end, { day: "numeric", month: "short", year: "numeric" })}`;
+    // A planned extra isn't a chore yet: it can only be taken off again.
+    const extraCard = (it, mine) => `
+      <div class="tm-pl-card tm-pl-extra tm-pl-changed ${mine ? "" : "tm-pl-dim"}" style="--kc:${this._plColor(it.who)}" title="${this._esc(it.c.name)}">
+        <span class="tm-pl-ic">${this._mdi(it.c.icon || "mdi:checkbox-marked-circle-outline")}</span>
+        <span class="tm-pl-name">${this._esc(it.c.name)} <em class="tm-pl-tag">${this._t("planner.again_tag")}</em></span>
+        <span class="tm-pl-pts tm-numeric">${this._fmtNum(Number(it.c.points) || 0)}</span>
+        <button type="button" class="tm-pl-more" data-act="ga-drop" data-id="${this._esc(it.c.id)}" data-child="${this._esc(it.who)}" data-iso="${it.iso}"
+                title="${this._esc(this._t("planner.again_remove"))}" aria-label="${this._esc(this._t("planner.again_remove"))}: ${this._esc(it.c.name)}"><ha-icon icon="mdi:close"></ha-icon></button>
+      </div>`;
     const card = (c, iso, who, mine) => `
       <div class="tm-pl-card ${this._plIsSeries(c) ? "tm-pl-series" : ""} ${mine ? "" : "tm-pl-dim"} ${changed.has(c.id) ? "tm-pl-changed" : ""}"
            style="--kc:${this._plColor(who)}" data-pl-card data-id="${this._esc(c.id)}" data-from="${iso || ""}"
            title="${this._esc(c.name)}">
         <span class="tm-pl-ic">${this._mdi(c.icon || "mdi:checkbox-marked-circle-outline")}</span>
-        <span class="tm-pl-name">${this._esc(c.name)}</span>
+        <span class="tm-pl-name">${this._esc(c.name)}${c.postponed_from && c.schedule_mode === "one_shot" ? ` <em class="tm-pl-tag">${this._t("planner.again_tag")}</em>` : ""}</span>
         <span class="tm-pl-pts tm-numeric">${this._fmtNum(Number(c.points) || 0)}</span>
         <button type="button" class="tm-pl-more" data-act="pl-menu" data-id="${this._esc(c.id)}" data-from="${iso || ""}"
                 title="${this._esc(this._t(iso ? "planner.move_menu" : "planner.menu_add"))}" aria-label="${this._esc(this._t(iso ? "planner.move_menu" : "planner.menu_add"))}: ${this._esc(c.name)}"><ha-icon icon="mdi:dots-vertical"></ha-icon></button>
@@ -12948,7 +12979,10 @@ class TaskMatePanel extends HTMLElement {
             <section class="tm-pl-day ${d.iso === today ? "tm-pl-today" : ""} ${d.iso < today ? "tm-pl-past" : ""} ${d.iso === sel ? "tm-pl-sel" : ""} ${dayAway(d.iso) ? "tm-pl-away" : ""}" data-pl-drop="day" data-iso="${d.iso}" aria-label="${this._esc(this._plFmt(d.iso, { weekday: "long", day: "numeric", month: "long" }))}${dayAway(d.iso) ? ` · ${this._esc(awayLabel)}` : ""}">
               <header class="tm-pl-dh"><b>${this._esc(this._plFmt(d.iso, { weekday: "short" }))}</b><span>${this._esc(this._plFmt(d.iso, { day: "numeric", month: "short" }))}${d.iso === today ? ` · ${this._t("planner.today")}` : ""}</span>${dayAway(d.iso) ? `<em class="tm-pl-awaytag"><ha-icon icon="${HA_AWAY_ICON}"></ha-icon>${this._esc(awayLabel)}</em>` : ""}</header>
               <div class="tm-pl-db">
-                ${d.items.map(it => card(it.c, d.iso, it.who, (!scope || it.doers.includes(scope)) && hereFor(it, d.iso))).join("") || `<p class="tm-pl-none">${this._t("planner.empty_day")}</p>`}
+                ${d.items.map(it => {
+                  const mine = (!scope || it.doers.includes(scope)) && hereFor(it, d.iso);
+                  return it.extra ? extraCard(it, mine) : card(it.c, d.iso, it.who, mine);
+                }).join("") || `<p class="tm-pl-none">${this._t("planner.empty_day")}</p>`}
               </div>
               <footer class="tm-pl-df">
                 <span class="tm-pl-pts-kids">${kids.map(k => `${kidAway(d.iso, k.id)
@@ -13038,9 +13072,13 @@ class TaskMatePanel extends HTMLElement {
       this._dialog = null;
       this._dialogInitialHash = null;
       const c = this._plCurrent(d.id);
+      const once = t.dataset.choice === "once";
       const ops = c && this._plSeriesOps(c, t.dataset.choice, d.from, d.to, today);
+      // Giving a chore to a child is for good, so a one-off move leaves that alone.
+      const tail = once ? [] : (d.tail || []);
+      const note = once && (d.tail || []).length ? "once_assign" : d.note;
       if (!ops) this._showToast("err", this._t("planner.err_no_land", { chore: c ? c.name : d.id, day: this._plShort(d.to) }));
-      else this._plPush([...ops, ...(d.tail || [])], d.note, c);
+      else this._plPush([...ops, ...tail], note, c);
       this._render();
     }
   }
@@ -13072,8 +13110,8 @@ class TaskMatePanel extends HTMLElement {
       this._showToast("err", this._t(`planner.err_${r.error}`, { chore: c.name, day: this._plShort(to) }));
       return;
     }
-    if (r.ask === "series") {
-      this._openDialog({ kind: "planner-series", data: { id, from: r.from, to: r.to, tail: r.tail, note: r.note, onceOk: r.onceOk } });
+    if (r.ask) {
+      this._openDialog({ kind: "planner-series", data: { id, ask: r.ask, from: r.from, to: r.to, tail: r.tail, note: r.note, onceOk: r.onceOk } });
       return;
     }
     this._plPush(r.ops, r.note, c);
@@ -13101,8 +13139,120 @@ class TaskMatePanel extends HTMLElement {
       ${canGive ? `<h4 class="tm-pl-menu-h">${this._t("planner.menu_give")}</h4><div class="tm-pl-menu-row">${kids.map(k => {
         const mine = (c.assigned_to || []).length === 1 && c.assigned_to[0] === k.id;
         return `<button type="button" class="tm-btn tm-btn-sm tm-pl-menu-kid" style="--kc:${this._childColor(k.id)}" data-act="pl-menu-give" data-child="${this._esc(k.id)}" ${mine ? "disabled" : ""}><span class="tm-pl-dot"></span>${this._esc(k.name)}</button>`;
-      }).join("")}</div>` : ""}`;
+      }).join("")}</div>` : ""}
+      ${kids.length ? `<h4 class="tm-pl-menu-h">${this._t("planner.again_heading")}</h4><div class="tm-pl-menu-row"><button type="button" class="tm-btn tm-btn-sm" data-act="ga-open" data-id="${this._esc(c.id)}" data-from="${this._esc(d.from || "")}" data-plan="1">${this._t("planner.again_open")}</button></div>` : ""}`;
     return this._dialogShell(c.name, body, `<button type="button" class="tm-btn" data-act="close-dialog">${this._t("panel.btn_cancel")}</button>`);
+  }
+
+  // ---- Give again (#1429): one extra go for one child on a chosen day ----
+  // From the planner (data.plan) it is a planned change; from the Chores tab
+  // it is added straight away.
+
+  // The chore as the dialog should judge it: with unsaved changes only in the planner.
+  _gaChore(d) {
+    return d.plan ? this._plCurrent(d.id) : (this._state.chores || []).find(x => x.id === d.id);
+  }
+
+  // Does the child already have the chore that day, as far as the panel can
+  // tell? Whose turn it is on a week that isn't loaded, only the backend knows.
+  // Every go the chore gives the child that day is done, approved or not.
+  _gaDone(c, child, day) {
+    const done = (this._state.completions || []).filter(x => x.chore_id === c.id && x.child_id === child
+      && !x.bonus_subtask_id && this._plLocalIso(new Date(x.completed_at)) === day).length;
+    return done >= Math.max(1, Number(c.daily_limit) || 1, (c.times || []).length);
+  }
+
+  _gaHas(c, child, day) {
+    if ((c._plExtras || []).some(e => e.child_id === child && e.date === day)) return true;
+    const origin = c.schedule_mode === "one_shot" && c.postponed_from ? c.postponed_from : c.id;
+    const chores = this._state.chores || [];
+    if (chores.some(x => x.postponed_from === origin && x.schedule_mode === "one_shot" && x.enabled !== false
+      && x.created_date === day && (x.assigned_to || []).includes(child) && !this._gaDone(x, child, day))) return true;
+    const base = c.id === origin ? c : chores.find(x => x.id === origin);
+    if (!base || base.enabled === false || (base.disabled_for || []).includes(child)) return false;
+    if (!this._plOccurs(base, day, this._plTodayIso()) || this._gaDone(base, child, day)) return false;
+    return this._plDoers(base, day, this._plS().picks[this._plWeekStart(day)] || {}, this._plKids()).includes(child);
+  }
+
+  _gaOpen(id, from, plan) {
+    const today = this._plTodayIso();
+    const c = this._gaChore({ id, plan });
+    const kids = this._plKids();
+    if (!c || !kids.length) return;
+    const picks = this._plS().picks[this._plWeekStart(from || today)] || {};
+    const doers = from ? this._plDoers(c, from, picks, kids) : (c.assigned_to || []);
+    const child = [this._plScope(), ...doers].find(k => k && kids.some(x => x.id === k)) || kids[0].id;
+    this._dialog = null;
+    this._dialogInitialHash = null;
+    this._openDialog({ kind: "give-again", data: { id, plan: !!plan, child, date: today, mandatory: true } });
+  }
+
+  _gaClick(t) {
+    const act = t.dataset.act;
+    if (act === "ga-open") { this._gaOpen(t.dataset.id, t.dataset.from || "", t.dataset.plan === "1"); return; }
+    if (act === "ga-drop") {
+      const S = this._plS();
+      S.ops = S.ops.filter(op => !(op.kind === "extra" && op.id === t.dataset.id && op.child === t.dataset.child && op.to === t.dataset.iso));
+      delete S.errors[t.dataset.id];
+      this._render();
+      return;
+    }
+    const d = this._dialog && this._dialog.kind === "give-again" && this._dialog.data;
+    if (!d) return;
+    if (act === "ga-child") { d.child = t.dataset.child; this._render(); return; }
+    if (act === "ga-day") { d.date = t.dataset.iso; this._render(); return; }
+    if (act === "ga-ok") this._gaSave(d);
+  }
+
+  _gaInput(t) {
+    const d = this._dialog && this._dialog.kind === "give-again" && this._dialog.data;
+    if (!d) return;
+    if (t.dataset.gaIn === "mandatory") { d.mandatory = !!t.checked; return; }
+    if (this._plValidIso(t.value)) { d.date = t.value; this._render(); }
+  }
+
+  async _gaSave(d) {
+    const c = this._gaChore(d);
+    if (!c || d.saving || d.date < this._plTodayIso() || this._gaHas(c, d.child, d.date)) return;
+    if (d.plan) {
+      this._closeDialog(true);
+      this._plPush([{ kind: "extra", id: d.id, child: d.child, to: d.date, mandatory: d.mandatory }], "", c);
+      this._render();
+      return;
+    }
+    d.saving = true;
+    this._render();
+    const { ok, err } = await this._callWS({ type: "taskmate/give_chore_again", chore_id: d.id, child_id: d.child, date: d.date, mandatory: d.mandatory });
+    d.saving = false;
+    if (!ok) { this._showToast("err", err || ""); this._render(); return; }
+    this._showToast("ok", this._t("planner.again_done", { chore: c.name, child: this._plKidName(d.child), day: this._plShort(d.date) }));
+    if (this._dialog && this._dialog.data === d) this._closeDialog(true);
+    await this._fetchState();
+    this._render();
+  }
+
+  _renderGiveAgainDialog() {
+    const d = this._dialog.data;
+    const c = this._gaChore(d);
+    if (!c) return "";
+    const today = this._plTodayIso();
+    const days = [0, 1, 2, 3, 4, 5, 6].map(n => this._plAddDays(today, n));
+    const label = (iso, i) => (i === 0 ? this._t("panel.today_board_today") : i === 1 ? this._t("panel.school_in_days_one") : this._plShort(iso));
+    const has = this._gaHas(c, d.child, d.date);
+    const past = d.date < today;
+    const words = { chore: c.name, child: this._plKidName(d.child), day: this._plShort(d.date) };
+    const chip = (on, attrs, text) => `<button type="button" class="tm-chip-btn ${on ? "tm-chip-on" : ""}" aria-pressed="${on}" ${attrs}>${text}</button>`;
+    const body = `
+      <h4 class="tm-pl-menu-h">${this._t("panel.boost_who")}</h4>
+      <div class="tm-pl-menu-row" role="group" aria-label="${this._esc(this._t("panel.boost_who"))}">${this._plKids().map(k => chip(k.id === d.child, `data-act="ga-child" data-child="${this._esc(k.id)}" style="--kc:${this._childColor(k.id)}"`, `<span class="tm-pl-dot"></span> ${this._esc(k.name)}`)).join("")}</div>
+      <h4 class="tm-pl-menu-h">${this._t("planner.again_day")}</h4>
+      <div class="tm-pl-menu-row" role="group" aria-label="${this._esc(this._t("planner.again_day"))}">${days.map((iso, i) => chip(iso === d.date, `data-act="ga-day" data-iso="${iso}"`, this._esc(label(iso, i)))).join("")}
+        <input type="date" class="tm-input tm-ga-date" data-ga-in="date" min="${today}" value="${days.includes(d.date) ? "" : this._esc(d.date)}" aria-label="${this._esc(this._t("planner.again_other_day"))}" title="${this._esc(this._t("planner.again_other_day"))}"></div>
+      ${c.mandatory ? `<label class="tm-ga-check"><input type="checkbox" data-ga-in="mandatory" ${d.mandatory ? "checked" : ""}> <span>${this._t("planner.again_mandatory")}</span></label>` : ""}
+      <p class="tm-ga-sum" aria-live="polite">${this._esc(past ? this._t("planner.save_err_past_date") : this._t(has ? "planner.again_has" : "planner.again_sum", words))}</p>`;
+    return this._dialogShell(this._t("planner.again_title", { chore: c.name }), body, `
+      <button type="button" class="tm-btn" data-act="close-dialog">${this._t("panel.btn_cancel")}</button>
+      <button type="button" class="tm-btn tm-btn-raised" data-act="ga-ok" ${has || past || d.saving ? "disabled" : ""}>${this._t(d.plan ? "planner.again_plan" : "planner.again_give")}</button>`);
   }
 
   _renderPlannerSeriesDialog() {
@@ -13111,16 +13261,19 @@ class TaskMatePanel extends HTMLElement {
     if (!c) return "";
     const rhythm = this._recurrenceLabel(c.recurrence || "weekly");
     const to = this._plShort(d.to);
+    const days = d.ask === "days";
     const body = d.from ? `
-      <p>${this._esc(this._t("planner.series_body", { chore: c.name, rhythm }))}</p>
+      <p>${this._esc(days ? this._t("planner.days_body", { chore: c.name }) : this._t("planner.series_body", { chore: c.name, rhythm }))}</p>
       <div class="tm-pl-choice">
         <button type="button" class="tm-pl-opt" data-act="pl-series" data-choice="once" ${d.onceOk ? "" : "disabled"}>
           <strong>${this._t("planner.series_once")}</strong>
           <span>${this._esc(d.onceOk ? this._t("planner.series_once_desc", { from: this._plShort(d.from), to }) : this._t("planner.series_once_past"))}</span>
         </button>
-        <button type="button" class="tm-pl-opt" data-act="pl-series" data-choice="series">
-          <strong>${this._t("planner.series_all")}</strong>
-          <span>${this._esc(this._t("planner.series_all_desc", { to }))}</span>
+        <button type="button" class="tm-pl-opt" data-act="pl-series" data-choice="${days ? "days" : "series"}">
+          <strong>${this._t(days ? "planner.days_all" : "planner.series_all")}</strong>
+          <span>${this._esc(days
+            ? this._t("planner.days_all_desc", { from: this._plWeekdayName(this._plDayName(d.from)), to: this._plWeekdayName(this._plDayName(d.to)) })
+            : this._t("planner.series_all_desc", { to }))}</span>
         </button>
       </div>` : `
       <p>${this._esc(this._t("planner.series_body_rail", { chore: c.name, rhythm }))}</p>
@@ -13187,7 +13340,7 @@ class TaskMatePanel extends HTMLElement {
     if (this._activeTab !== "planner" || this._plDrag) return;
     if (e.button != null && e.button !== 0) return;
     const card = e.target.closest && e.target.closest(".tm-pl-card");
-    if (!card || e.target.closest("[data-act]") || this._plPhone()) return;
+    if (!card || !card.dataset.id || e.target.closest("[data-act]") || this._plPhone()) return;
     const touch = e.pointerType === "touch" || e.pointerType === "pen";
     const d = {
       id: card.dataset.id, from: card.dataset.from || "", card, pointerId: e.pointerId,
@@ -13474,6 +13627,12 @@ class TaskMatePanel extends HTMLElement {
       .tm-pl-menu-row { display: flex; flex-wrap: wrap; gap: 6px; }
       .tm-pl-menu-kid { gap: 6px; }
       .tm-pl-choice { display: grid; gap: 8px; margin-top: 10px; }
+      .tm-pl-extra { cursor: default; }
+      .tm-pl-tag { font-style: normal; font-size: 11px; font-weight: 600; padding: 0 5px; border-radius: 5px; background: var(--tm-accent-soft); color: var(--tm-text); white-space: nowrap; }
+      .tm-ga-date { width: auto; min-width: 150px; }
+      .tm-ga-check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 12px; cursor: pointer; }
+      .tm-ga-check input { width: 20px; height: 20px; flex: none; accent-color: var(--tm-accent); }
+      .tm-ga-sum { margin: 14px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--tm-accent-soft); color: var(--tm-text); }
       .tm-pl-opt { display: grid; gap: 2px; text-align: start; border: 1.5px solid var(--tm-border); background: var(--tm-surface-0); color: var(--tm-text); border-radius: 10px; padding: 10px 12px; font: inherit; cursor: pointer; }
       @media (hover: hover) and (pointer: fine) { .tm-pl-opt:hover:not([disabled]) { border-color: var(--tm-accent); background: var(--tm-accent-soft); } }
       .tm-pl-opt[disabled] { opacity: .55; cursor: default; }
@@ -19051,6 +19210,7 @@ ${this._renderAiCheckSettings(s)}
     if (this._dialog.kind === "swap")         return this._renderSwapDialog();
     if (this._dialog.kind === "planner-move")   return this._renderPlannerMoveDialog();
     if (this._dialog.kind === "planner-series") return this._renderPlannerSeriesDialog();
+    if (this._dialog.kind === "give-again")     return this._renderGiveAgainDialog();
     if (this._dialog.kind === "gift")         return this._renderGiftDialog();
     if (this._dialog.kind === "adjust")       return this._renderAdjustDialog();
     if (this._dialog.kind === "payout")       return this._renderPayoutDialog();
@@ -21382,6 +21542,7 @@ ${this._renderAiCheckSettings(s)}
     if (!defsOnly && this._auctionable(c))
       items.push({ act: "auction-chore-next", icon: "🔨", label: this._t("panel.auction_row_menu") });
     items.push({ act: "toggle-chore-active", icon: c.enabled === false ? "▶" : "⏸", label: c.enabled === false ? this._t("panel.btn_activate_chore") : this._t("panel.btn_deactivate_chore") });
+    items.push({ act: "ga-open", icon: "↻", label: this._t("planner.again_open") });
     items.push({ act: "clone-chore", icon: "⧉", label: this._t("panel.btn_clone_chore") });
     items.push({ act: "delete-chore", icon: "🗑", label: this._t("panel.btn_delete"), danger: true });
 

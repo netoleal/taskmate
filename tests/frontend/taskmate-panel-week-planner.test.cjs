@@ -125,8 +125,10 @@ test("moving a set-weekday chore moves that weekday; Alt copies it", () => {
   const p = panel();
   const c = walk({ due_days: ["tuesday", "saturday"] });
   const move = p._plDropOps({ c, from: TUE, to: WED, copy: false, toChild: "", today: TODAY });
-  same(move.ops, [{ kind: "days", id: "walk", from: "tuesday", to: "wednesday", copy: false }]);
-  same(p._plApplyOp(c, move.ops[0]).due_days, ["wednesday", "saturday"]);
+  assert.equal(move.ask, "days", "asks first (#1429)");
+  const weekly = p._plSeriesOps(c, "days", TUE, WED, TODAY);
+  same(weekly, [{ kind: "days", id: "walk", from: "tuesday", to: "wednesday", copy: false }]);
+  same(p._plApplyOp(c, weekly[0]).due_days, ["wednesday", "saturday"]);
   const copy = p._plDropOps({ c, from: TUE, to: MON, copy: true, toChild: "", today: TODAY });
   same(p._plApplyOp(c, copy.ops[0]).due_days, ["monday", "tuesday", "saturday"]);
   // A day it's already on is refused rather than merged away.
@@ -190,8 +192,9 @@ test("with a child picked, a drop reassigns where the mode allows it", () => {
   const p = panel();
   const c = walk({ assigned_to: ["vaiha"] });
   const r = p._plDropOps({ c, from: TUE, to: WED, copy: false, toChild: "malia", today: TODAY });
-  same(r.ops.map(op => op.kind), ["days", "assign"]);
-  same(p._plWorking([c], r.ops)[0].assigned_to, ["malia"]);
+  assert.equal(r.ask, "days");
+  same(r.tail.map(op => op.kind), ["assign"]);
+  same(p._plWorking([c], r.tail)[0].assigned_to, ["malia"]);
   // Same day: reassign only.
   same(p._plDropOps({ c, from: TUE, to: TUE, copy: false, toChild: "malia", today: TODAY }).ops,
     [{ kind: "assign", id: "walk", from: ["vaiha"], to: "malia" }]);
@@ -200,8 +203,161 @@ test("with a child picked, a drop reassigns where the mode allows it", () => {
   // A rotation chore moves but keeps its rotation, and says so.
   const turn = walk({ assignment_mode: "alternating", assigned_to: ["malia", "vaiha"] });
   const rot = p._plDropOps({ c: turn, from: TUE, to: WED, copy: false, toChild: "malia", today: TODAY });
-  same(rot.ops.map(op => op.kind), ["days"]);
+  same(rot.tail, []);
   assert.equal(rot.note, "keep_assign");
+});
+
+// ── Set weekdays: this week only, or every week (#1429) ────────────────────
+
+// Drop walk (Tuesdays, Vaiha's) and press one of the dialog's buttons.
+function chooseAfterDrop(choice, drop, extra = {}) {
+  const p = panel([walk({ assigned_to: ["vaiha"], ...extra })]);
+  const toasts = [];
+  p._plTodayIso = () => TODAY;
+  p._render = () => {};
+  p._showToast = (kind, text) => toasts.push([kind, text]);
+  p._openDialog = (d) => { p._dialog = d; };
+  p._plDrop({ id: "walk", ...drop });
+  assert.equal(p._dialog.data.ask, "days");
+  p._plClick({ dataset: { act: "pl-series", choice } });
+  return { p, toasts, patches: p._plPatches(p._state.chores, p._plS().ops) };
+}
+
+test("this week only moves one day of a set-weekday chore, not its weekday", () => {
+  const { p, patches } = chooseAfterDrop("once", { from: TUE, to: WED });
+  same(patches, [{ chore_id: "walk", moves: [{ origin: TUE, date: WED }] }]);
+  const after = p._plCurrent("walk");
+  same(onDays(p, after), [WED]);
+  assert.equal(p._plOccurs(after, "2026-11-10", TODAY), true, "back on Tuesday next week");
+  assert.equal(p._plOccurs(after, "2026-11-11", TODAY), false);
+});
+
+test("every week moves the weekday, as before", () => {
+  const { patches } = chooseAfterDrop("days", { from: TUE, to: WED });
+  same(patches, [{ chore_id: "walk", due_days: ["wednesday"] }]);
+});
+
+test("this week only never hands the chore to another child for good", () => {
+  const once = chooseAfterDrop("once", { from: TUE, to: WED, toChild: "malia" });
+  same(once.patches, [{ chore_id: "walk", moves: [{ origin: TUE, date: WED }] }]);
+  same(once.toasts, [["ok", localize("planner.note_once_assign", { chore: "Walk dog" })]]);
+  const weekly = chooseAfterDrop("days", { from: TUE, to: WED, toChild: "malia" });
+  same(weekly.patches, [{ chore_id: "walk", due_days: ["wednesday"], assigned_to: ["malia"] }]);
+  same(weekly.toasts, []);
+});
+
+test("a day that has passed can only move every week", () => {
+  const p = panel();
+  const c = walk({ due_days: ["monday"] });
+  assert.equal(p._plDropOps({ c, from: MON, to: WED, copy: false, toChild: "", today: TODAY }).onceOk, false);
+  assert.equal(p._plDropOps({ c: walk(), from: TUE, to: MON, copy: false, toChild: "", today: TODAY }).onceOk, false);
+  assert.equal(p._plDropOps({ c: walk(), from: TUE, to: WED, copy: false, toChild: "", today: TODAY }).onceOk, true);
+});
+
+test("the dialog words the choice for set weekdays", () => {
+  const p = panel([walk()]);
+  p._esc = (s) => String(s);
+  p._dialogShell = (title, body) => title + body;
+  p._dialog = { kind: "planner-series", data: { id: "walk", ask: "days", from: TUE, to: WED, tail: [], onceOk: true } };
+  const html = p._renderPlannerSeriesDialog();
+  assert.match(html, /data-choice="once" >/);
+  assert.match(html, /data-choice="days"/);
+  assert.doesNotMatch(html, /data-choice="series"/);
+  assert.match(html, /Walk dog is on set weekdays/);
+  assert.match(html, /Moves from Tuesday to Wednesday/);
+});
+
+// ── Give again: one extra go (#1429) ───────────────────────────────────────
+
+function againPanel(chores) {
+  const p = panel(chores);
+  p.toasts = [];
+  p.sent = [];
+  p._plTodayIso = () => TODAY;
+  p._render = () => {};
+  p._esc = (s) => String(s);
+  p._childColor = () => "#999";
+  p._dialogShell = (title, body, foot) => title + body + foot;
+  p._showToast = (kind, text) => p.toasts.push([kind, text]);
+  p._fetchState = async () => {};
+  p._callWS = async (msg) => { p.sent.push(msg); return { ok: true, res: { id: "x" } }; };
+  return p;
+}
+const click = (p, act, data = {}) => p._gaClick({ dataset: { act, ...data } });
+
+test("give again in the planner is a planned change until the week is saved", () => {
+  const p = againPanel([walk({ assigned_to: ["vaiha"] })]);
+  click(p, "ga-open", { id: "walk", from: TUE, plan: "1" });
+  assert.equal(p._dialog.data.child, "vaiha", "starts on whose chore it is");
+  assert.equal(p._dialog.data.date, TODAY);
+  assert.match(p._renderGiveAgainDialog(), /Vaiha already has Walk dog/);
+  assert.match(p._renderGiveAgainDialog(), /data-act="ga-ok" disabled/);
+  click(p, "ga-ok");
+  same(p._plS().ops, [], "refused");
+  click(p, "ga-day", { iso: THU });
+  assert.match(p._renderGiveAgainDialog(), /Vaiha gets Walk dog once more/);
+  click(p, "ga-ok");
+  assert.equal(p._dialog, null);
+  assert.equal(p.sent.length, 0, "nothing saved yet");
+  const base = p._state.chores;
+  same(p._plPatches(base, p._plS().ops), [{ chore_id: "walk", extras: [{ child_id: "vaiha", date: THU, mandatory: true }] }]);
+  const day = p._plWeekView(p._plWorking(base, p._plS().ops), MON, TODAY, {}, p._plKids()).days.find(d => d.iso === THU);
+  same(day.items.map(i => [i.c.id, i.who, !!i.extra]), [["walk", "vaiha", true]]);
+  same(day.points, { vaiha: 5 });
+  assert.match(p._plDescribe(p._plS().ops[0], base[0]), /^Walk dog: extra for Vaiha on /);
+  // The same extra can't be planned twice, and can be taken off again.
+  assert.equal(p._gaHas(p._plCurrent("walk"), "vaiha", THU), true);
+  assert.equal(p._gaHas(p._plCurrent("walk"), "malia", THU), false);
+  click(p, "ga-drop", { id: "walk", child: "vaiha", iso: THU });
+  same(p._plS().ops, []);
+});
+
+test("give again from the Chores tab is added straight away", async () => {
+  const p = againPanel([walk({ mandatory: true })]);
+  click(p, "ga-open", { id: "walk" });
+  assert.match(p._renderGiveAgainDialog(), /data-ga-in="mandatory" checked/);
+  p._gaInput({ dataset: { gaIn: "mandatory" }, checked: false });
+  p._gaInput({ dataset: { gaIn: "date" }, value: "2026-11-20" });
+  click(p, "ga-child", { child: "vaiha" });
+  await p._gaSave(p._dialog.data);
+  same(p.sent, [{ type: "taskmate/give_chore_again", chore_id: "walk", child_id: "vaiha", date: "2026-11-20", mandatory: false }]);
+  assert.equal(p.toasts[0][0], "ok");
+  assert.equal(p._dialog, null);
+});
+
+test("a refusal keeps the dialog open; an ordinary chore has no mandatory box", async () => {
+  const p = againPanel([walk()]);
+  p._callWS = async () => ({ ok: false, err: "Walk dog is already on 2026-11-05." });
+  click(p, "ga-open", { id: "walk" });
+  assert.doesNotMatch(p._renderGiveAgainDialog(), /data-ga-in="mandatory"/);
+  click(p, "ga-day", { iso: THU });
+  await p._gaSave(p._dialog.data);
+  same(p.toasts, [["err", "Walk dog is already on 2026-11-05."]]);
+  assert.equal(p._dialog.kind, "give-again");
+});
+
+test("a saved extra counts until it is done; a turn counts for its child only", () => {
+  const extra = { id: "x", name: "Walk dog", schedule_mode: "one_shot", postponed_from: "walk", created_date: THU, assigned_to: ["malia"], enabled: true };
+  const p = againPanel([walk(), extra]);
+  assert.equal(p._gaHas(p._state.chores[0], "malia", THU), true);
+  assert.equal(p._gaHas(extra, "malia", THU), true);
+  assert.equal(p._gaHas(p._state.chores[0], "vaiha", THU), false);
+  // Done but still waiting for approval: it stays enabled until then.
+  p._state.completions = [{ chore_id: "x", child_id: "malia", completed_at: `${THU}T12:00:00` }];
+  assert.equal(p._gaHas(p._state.chores[0], "malia", THU), false);
+  p._state.completions = [];
+  extra.enabled = false;
+  assert.equal(p._gaHas(p._state.chores[0], "malia", THU), false);
+  const turn = walk({ id: "dish", assignment_mode: "alternating", assigned_to: ["malia", "vaiha"] });
+  const q = againPanel([turn]);
+  q._plS().picks[MON] = { [TUE]: { dish: "malia" } };
+  assert.equal(q._gaHas(turn, "malia", TUE), true);
+  assert.equal(q._gaHas(turn, "vaiha", TUE), false);
+  // Once the child has done the chore itself, it can be given again that day.
+  q._state.completions = [{ chore_id: "dish", child_id: "malia", completed_at: `${TUE}T12:00:00` }];
+  assert.equal(q._gaHas(turn, "malia", TUE), false);
+  turn.daily_limit = 2;
+  assert.equal(q._gaHas(turn, "malia", TUE), true);
 });
 
 // ── Planned changes → the save payload ──────────────────────────────────────
@@ -242,6 +398,10 @@ test("moving an already-moved occurrence back home sends a move to its origin", 
   const r = p._plDropOps({ c: base[0], from: THU, to: TUE, copy: false, toChild: "", today: TODAY });
   same(r.ops, [{ kind: "once", id: "walk", origin: TUE, to: TUE }]);
   same(p._plPatches(base, r.ops), [{ chore_id: "walk", moves: [{ origin: TUE, date: TUE }] }]);
+  // With a child picked it still only moves: giving it to them would be for good.
+  const kid = p._plDropOps({ c: base[0], from: THU, to: FRI, copy: false, toChild: "malia", today: TODAY });
+  same(kid.ops.map(op => op.kind), ["once"]);
+  assert.equal(kid.note, "once_assign");
 });
 
 // ── A moved turn keeps its child before it is saved (#1430) ─────────────────
