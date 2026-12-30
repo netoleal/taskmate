@@ -598,6 +598,10 @@
         "child_id": {
           "name": "Kinder-ID",
           "description": "Die ID des Kindes, auf das die Strafe angewendet werden soll"
+        },
+        "warning": {
+          "name": "Nur Verwarnung",
+          "description": "Für eine Strafe mit vorheriger Verwarnung: true gibt eine Verwarnung, false zieht die Punkte sofort ab. Weglassen, um beim ersten Mal zu verwarnen und danach Punkte abzuziehen."
         }
       }
     },

@@ -598,6 +598,10 @@
         "child_id": {
           "name": "Child ID",
           "description": "The ID of the child to apply the penalty to"
+        },
+        "warning": {
+          "name": "Warning only",
+          "description": "For a penalty that warns first: true gives a warning, false deducts the points now. Leave out to warn the first time and deduct after that."
         }
       }
     },

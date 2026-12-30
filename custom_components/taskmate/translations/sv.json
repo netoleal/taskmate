@@ -598,6 +598,10 @@
         "child_id": {
           "name": "Barn-ID",
           "description": "ID för barnet som ska få avdraget"
+        },
+        "warning": {
+          "name": "Endast varning",
+          "description": "För ett avdrag som varnar först: true ger en varning, false drar poängen nu. Utelämna för att varna första gången och dra poäng därefter."
         }
       }
     },

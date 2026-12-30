@@ -167,6 +167,7 @@ Apply a penalty to a child. Points are deducted immediately and logged in the ac
 |-----------|----------|-------------|
 | `penalty_id` | Yes | ID of the penalty to apply |
 | `child_id` | Yes | ID of the child to deduct from |
+| `warning` | No | For a penalty with a [warning first](Penalty-Warnings.md): `true` gives a warning, `false` deducts now. Leave out to warn the first time and deduct after that |
 
 ```yaml
 service: taskmate.apply_penalty

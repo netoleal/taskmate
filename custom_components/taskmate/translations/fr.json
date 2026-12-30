@@ -598,6 +598,10 @@
         "child_id": {
           "name": "ID de l'enfant",
           "description": "L'identifiant de l'enfant à pénaliser"
+        },
+        "warning": {
+          "name": "Avertissement seulement",
+          "description": "Pour une pénalité qui avertit d'abord : true donne un avertissement, false retire les points maintenant. Laisser vide pour avertir la première fois et retirer les points ensuite."
         }
       }
     },

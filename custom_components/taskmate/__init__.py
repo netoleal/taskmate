@@ -1232,6 +1232,7 @@ async def _async_register_services(hass: HomeAssistant) -> None:
         await coordinator.async_apply_penalty(
             penalty_id=call.data[ATTR_PENALTY_ID],
             child_id=call.data[ATTR_CHILD_ID],
+            warning=call.data.get("warning"),
         )
 
     async def handle_add_bonus(call: ServiceCall) -> None:
@@ -2077,6 +2078,7 @@ async def _async_register_services(hass: HomeAssistant) -> None:
             {
                 vol.Required(ATTR_PENALTY_ID): cv.string,
                 vol.Required(ATTR_CHILD_ID): cv.string,
+                vol.Optional("warning"): cv.boolean,
             }
         ),
     )
