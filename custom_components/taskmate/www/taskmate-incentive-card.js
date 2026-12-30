@@ -405,6 +405,8 @@ export function createIncentiveCard(P) {
         .tm-ask-title { font-size: 1.05rem; font-weight: 800; }
         .tm-ask-sub { font-size: 0.85rem; color: var(--text-secondary); margin: 2px 0 14px; }
         .tm-ask-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+        .btn-save.tm-ask-warn { background: transparent; color: var(--bonus-green); border: 1px solid var(--bonus-green); }
+        .btn-save.tm-ask-warn:hover { background: color-mix(in srgb, var(--bonus-green) 12%, transparent); }
 
         /* ══════════════════════════════════════════════════════════════════
            DESIGNED STYLES (playroom / console / cleanpro)
@@ -576,6 +578,7 @@ export function createIncentiveCard(P) {
       if (this._loading[key]) return;
       if (P.kind === "penalty" && bonus.warn_first && warning === undefined) {
         this._askWarning = bonus;
+        await this._focusWarningCancel();
         return;
       }
       this._askWarning = null;
@@ -684,20 +687,27 @@ export function createIncentiveCard(P) {
       }
     }
 
+    async _focusWarningCancel() {
+      await this.updateComplete;
+      this.shadowRoot?.querySelector(".tm-ask-overlay .btn-cancel")?.focus();
+    }
+
     _renderWarningChoice() {
-      const b = this._askWarning;
+      // Looked up live: the penalty may be edited or deleted while the dialog is open.
+      const b = this._askWarning && this._getBonuses().find(p => p.id === this._askWarning.id);
       const child = this._getSelectedChild();
-      if (!b || !child) return "";
+      if (!b?.warn_first || !child) return "";
       const close = () => { this._askWarning = null; };
       return html`
-        <div class="tm-ask-overlay" style="--bonus-green: ${P.accent}; --bonus-green-dark: ${P.accentDark};" @click=${close}>
+        <div class="tm-ask-overlay" style="--bonus-green: ${P.accent}; --bonus-green-dark: ${P.accentDark};" @click=${close}
+             @keydown=${e => { if (e.key === "Escape") close(); }}>
           <div class="tm-ask-sheet" role="dialog" aria-modal="true"
                aria-label="${b.name}" @click=${e => e.stopPropagation()}>
             <div class="tm-ask-title">${b.name}</div>
             <div class="tm-ask-sub">${this._tp('toast_applied', { points: __tmNum(this.hass, this._points(b)), pointsName: this._getPointsName(), childName: child.name })}</div>
             <div class="tm-ask-actions">
               <button class="btn-cancel" @click=${close}>${this._t('common.cancel')}</button>
-              <button class="btn-save" @click=${() => this._applyBonus(b, true)}>${this._t('penalties.btn_warning')}</button>
+              <button class="btn-save tm-ask-warn" @click=${() => this._applyBonus(b, true)}>${this._t('penalties.btn_warning')}</button>
               <button class="btn-save" @click=${() => this._applyBonus(b, false)}>${this._t('approvals.apply_penalty')}</button>
             </div>
           </div>

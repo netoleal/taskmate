@@ -175,3 +175,56 @@ for (const design of DESIGNS) {
     });
   }
 }
+
+test("only the real penalty is a filled button", async () => {
+  const { card, Card } = penaltyCard();
+  await card._applyBonus(MESS);
+  const { controls } = render(card.render());
+  assert.match(controls.find((c) => c.text === "Give a warning").attrs, /class="btn-save tm-ask-warn"/);
+  assert.match(controls.find((c) => c.text === "Apply penalty").attrs, /class="btn-save"/);
+  const css = render(Card.styles).markup;
+  assert.match(css, /\.btn-save\.tm-ask-warn \{ background: transparent; color: var\(--bonus-green\); border: 1px solid var\(--bonus-green\); \}/);
+  assert.match(css, /\.btn-save\.tm-ask-warn:hover \{ background: color-mix\(in srgb, var\(--bonus-green\) 12%, transparent\); \}/);
+});
+
+for (const [why, penalties] of [
+  ["is deleted", []],
+  ["loses its warning", [{ ...MESS, warn_first: false }]],
+]) {
+  test(`the dialog disappears when the penalty ${why}`, async () => {
+    const { card } = penaltyCard();
+    await card._applyBonus(MESS);
+    card.hass.states[OVERVIEW].attributes.penalties = penalties;
+    assert.doesNotMatch(render(card.render()).markup, /role="dialog"/);
+  });
+}
+
+test("the open dialog shows the penalty's current name and cost", async () => {
+  const { card } = penaltyCard();
+  await card._applyBonus(MESS);
+  card.hass.states[OVERVIEW].attributes.penalties = [{ ...MESS, name: "Big mess", points: 20 }];
+  const { markup } = render(card.render());
+  const dialog = markup.slice(markup.indexOf('class="tm-ask-overlay"'));
+  assert.match(dialog, /aria-label="Big mess"/);
+  assert.match(dialog, /-20 /);
+});
+
+for (const [key, stillOpen] of [["Escape", false], ["a", true]]) {
+  test(`pressing ${key} in the dialog ${stillOpen ? "keeps it open" : "closes it"} and sends nothing`, async () => {
+    const { card, calls } = penaltyCard();
+    await card._applyBonus(MESS);
+    const overlay = card._renderWarningChoice();
+    overlay.values[overlay.strings.findIndex((part) => part.endsWith("@keydown="))]({ key });
+    assert.equal(card._askWarning !== null, stillOpen);
+    assert.equal(calls.length, 0);
+  });
+}
+
+test("opening the dialog focuses Cancel once it has rendered", async () => {
+  const { card } = penaltyCard();
+  const log = [];
+  card.updateComplete = Promise.resolve().then(() => log.push("rendered"));
+  card.shadowRoot = { querySelector: (selector) => ({ focus: () => log.push(selector) }) };
+  await card._applyBonus(MESS);
+  assert.deepEqual(log, ["rendered", ".tm-ask-overlay .btn-cancel"]);
+});
