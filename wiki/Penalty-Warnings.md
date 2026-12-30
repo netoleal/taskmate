@@ -23,6 +23,10 @@ Edit a penalty in the panel's **Penalties** tab. Under **Warning first**:
 
 The warning is per child and per penalty. It works however the penalty is applied: the panel, the [Penalties card](Dashboard-Cards.md) or `taskmate.apply_penalty`.
 
+The Penalties card always asks first for such a penalty — **Give a warning** or **Apply penalty** — so it is not a one-tap apply there.
+
+The steps above are what happens when the service's `warning` field is left out. `warning: true` gives a warning even if one was already given this period; `warning: false` takes the points straight away and spends the period's warning. A penalty without a warning ignores the field.
+
 A penalty with a [make-it-right](Make-It-Right-Penalties.md) chore only offers it once points are actually taken.
 
 ---

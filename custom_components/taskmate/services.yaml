@@ -792,6 +792,12 @@ apply_penalty:
       required: true
       selector:
         text:
+    warning:
+      name: Warning only
+      description: "For a penalty that warns first: true gives a warning, false deducts the points now. Leave out to warn the first time and deduct after that."
+      required: false
+      selector:
+        boolean:
 
 add_bonus:
   name: Add Bonus

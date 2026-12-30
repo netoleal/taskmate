@@ -598,6 +598,10 @@
         "child_id": {
           "name": "Born-ID",
           "description": "ID-en til bornet straffen skal brukast på"
+        },
+        "warning": {
+          "name": "Berre åtvaring",
+          "description": "For ei straff med åtvaring først: true gir ei åtvaring, false trekkjer poenga no. Utelat for å åtvare første gongen og trekkje poeng etter det."
         }
       }
     },

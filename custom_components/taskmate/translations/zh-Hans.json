@@ -598,6 +598,10 @@
         "child_id": {
           "name": "孩子 ID",
           "description": "要扣分的孩子的 ID"
+        },
+        "warning": {
+          "name": "仅警告",
+          "description": "适用于先警告的扣分项：true 只给出警告，false 立即扣除积分。留空则第一次警告，之后扣分。"
         }
       }
     },

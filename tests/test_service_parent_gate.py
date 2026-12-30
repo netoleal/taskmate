@@ -156,6 +156,21 @@ async def test_non_parent_may_not_apply_incentives(service, data, method, monkey
     getattr(coordinator, method).assert_not_awaited()
 
 
+@pytest.mark.parametrize(
+    ("extra", "expected"),
+    [({}, None), ({"warning": True}, True), ({"warning": False}, False)],
+)
+@pytest.mark.asyncio
+async def test_apply_penalty_passes_the_warning_choice(extra, expected, monkeypatch):
+    mum = MagicMock(is_admin=False)
+    handlers, coordinator = await _handlers(mum, ["uid-mum"], monkeypatch)
+
+    data = {"penalty_id": "p1", "child_id": "c1", **extra}
+    await handlers[tm.SERVICE_APPLY_PENALTY](_service_call("uid-mum", data))
+
+    coordinator.async_apply_penalty.assert_awaited_once_with(penalty_id="p1", child_id="c1", warning=expected)
+
+
 @pytest.mark.parametrize("service", ["add_bonus", "update_bonus", "remove_bonus"])
 @pytest.mark.asyncio
 async def test_defining_incentives_stays_admin_only(service, monkeypatch):

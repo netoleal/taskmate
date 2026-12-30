@@ -1948,7 +1948,7 @@ class PointsMixin:
             )
         return previews
 
-    async def async_apply_penalty(self, penalty_id: str, child_id: str) -> bool:
+    async def async_apply_penalty(self, penalty_id: str, child_id: str, warning: bool | None = None) -> bool:
         """Apply a penalty with the native debit and optional progression policy."""
         penalty = self.storage.get_penalty(penalty_id)
         if not penalty:
@@ -1969,7 +1969,8 @@ class PointsMixin:
             mine = warnings.setdefault(child_id, {})
             period = self._penalty_warning_period(penalty)
             entry = mine.get(penalty.id)
-            if not (isinstance(entry, dict) and entry.get("period") == period):
+            current = isinstance(entry, dict) and entry.get("period") == period
+            if warning or (warning is None and not current):
                 mine[penalty.id] = {"period": period, "at": dt_util.now().isoformat(), "used": False}
                 await self.storage.async_save()
                 try:
@@ -1990,7 +1991,7 @@ class PointsMixin:
                 )
                 return True
             # The warning has been spent; the card strip goes.
-            entry["used"] = True
+            mine[penalty.id] = {"period": period, "at": now.isoformat(), "used": True}
         if getattr(penalty, "progression_enabled", False):
             if self._setting_enabled("allow_negative_balance"):
                 actual = requested

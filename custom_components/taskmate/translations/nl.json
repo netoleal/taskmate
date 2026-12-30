@@ -598,6 +598,10 @@
         "child_id": {
           "name": "Kind-ID",
           "description": "Het ID van het kind dat de puntenaftrek krijgt"
+        },
+        "warning": {
+          "name": "Alleen waarschuwing",
+          "description": "Voor een puntenaftrek die eerst waarschuwt: true geeft een waarschuwing, false trekt de punten nu af. Laat weg om de eerste keer te waarschuwen en daarna punten af te trekken."
         }
       }
     },

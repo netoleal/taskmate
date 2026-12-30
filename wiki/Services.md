@@ -725,6 +725,7 @@ Apply a penalty to a child — deducts points and logs a `PointsTransaction` to 
 | --- | --- | --- |
 | `penalty_id` | ✅ | ID of the penalty to apply |
 | `child_id` | ✅ | ID of the child |
+| `warning` | No | For a penalty with a [warning first](Penalty-Warnings.md): `true` gives a warning, `false` deducts now. Leave out to warn the first time and deduct after that |
 
 > **Note:** A child's balance can go negative when a penalty is applied.
 

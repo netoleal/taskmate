@@ -33,6 +33,7 @@ export function createIncentiveCard(P) {
         _showNewForm: { type: Boolean },
         _toast: { type: String },
         _newForm: { type: Object },
+        _askWarning: { type: Object },     // penalty awaiting "warning or penalty?"
       };
     }
 
@@ -72,6 +73,7 @@ export function createIncentiveCard(P) {
       this._showNewForm = false;
       this._toast = null;
       this._newForm = { name: "", points: "", description: "", icon: P.icon };
+      this._askWarning = null;
     }
 
     setConfig(config) {
@@ -394,6 +396,18 @@ export function createIncentiveCard(P) {
           to { opacity: 0; transform: translateX(-50%) translateY(8px); }
         }
 
+        /* Warning-or-penalty question, outside ha-card */
+        .tm-ask-overlay { position: fixed; inset: 0; background: rgba(20, 20, 30, 0.72); display: flex;
+                          align-items: center; justify-content: center; padding: 18px; z-index: 10000; }
+        .tm-ask-sheet { width: 100%; max-width: 340px; box-sizing: border-box; background: var(--card-bg);
+                        color: var(--text-primary); border-radius: 16px; padding: 18px;
+                        box-shadow: 0 12px 32px rgba(0,0,0,0.3); overflow-wrap: anywhere; }
+        .tm-ask-title { font-size: 1.05rem; font-weight: 800; }
+        .tm-ask-sub { font-size: 0.85rem; color: var(--text-secondary); margin: 2px 0 14px; }
+        .tm-ask-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+        .btn-save.tm-ask-warn { background: transparent; color: var(--bonus-green); border: 1px solid var(--bonus-green); }
+        .btn-save.tm-ask-warn:hover { background: color-mix(in srgb, var(--bonus-green) 12%, transparent); }
+
         /* ══════════════════════════════════════════════════════════════════
            DESIGNED STYLES (playroom / console / cleanpro)
            Shared .tmd kit + tokens come from taskmate-design.js styles().
@@ -545,34 +559,40 @@ export function createIncentiveCard(P) {
       return (child.penalty_previews || []).find(p => p.penalty_id === penalty.id) || null;
     }
 
-    // The name and points a row shows: a first warning takes no points.
-    _shown(b) {
-      const preview = this._getPenaltyPreview(b);
-      if (!preview) return b;
-      return preview.warning_only
-        ? { name: this._t("child.penalty_warning_title", { name: b.name }), points: 0 }
-        : { name: b.name, points: preview.next_points };
+    // A progressive penalty costs more than its base points.
+    _points(b) {
+      return this._getPenaltyPreview(b)?.next_points ?? b.points;
     }
 
     _selectChild(id) {
       this._selectedChildId = id;
       this._editingBonus = null;
       this._showNewForm = false;
+      this._askWarning = null;
     }
 
-    async _applyBonus(bonus) {
+    async _applyBonus(bonus, warning) {
       const child = this._getSelectedChild();
       if (!child || !this._canApply()) return;
       const key = bonus.id;
       if (this._loading[key]) return;
+      if (P.kind === "penalty" && bonus.warn_first && warning === undefined) {
+        this._askWarning = bonus;
+        await this._focusWarningCancel();
+        return;
+      }
+      this._askWarning = null;
       this._loading = { ...this._loading, [key]: true };
 
       try {
         await this.hass.callService("taskmate", `apply_${P.kind}`, {
           [P.idKey]: bonus.id,
           child_id: child.id,
+          ...(warning !== undefined && { warning }),
         });
-        this._showToast(P.kind === "penalty"
+        this._showToast(warning
+          ? this._t('child.penalty_warning_title', { name: bonus.name })
+          : P.kind === "penalty"
           ? this._t('penalties.toast_processed')
           : this._tp('toast_applied', { points: __tmNum(this.hass, Math.abs(Number(bonus.points) || 0)), pointsName: this._getPointsName(), childName: child.name }));
         // Flash the row
@@ -667,6 +687,33 @@ export function createIncentiveCard(P) {
       }
     }
 
+    async _focusWarningCancel() {
+      await this.updateComplete;
+      this.shadowRoot?.querySelector(".tm-ask-overlay .btn-cancel")?.focus();
+    }
+
+    _renderWarningChoice() {
+      // Looked up live: the penalty may be edited or deleted while the dialog is open.
+      const b = this._askWarning && this._getBonuses().find(p => p.id === this._askWarning.id);
+      const child = this._getSelectedChild();
+      if (!b?.warn_first || !child) return "";
+      const close = () => { this._askWarning = null; };
+      return html`
+        <div class="tm-ask-overlay" style="--bonus-green: ${P.accent}; --bonus-green-dark: ${P.accentDark};" @click=${close}
+             @keydown=${e => { if (e.key === "Escape") close(); }}>
+          <div class="tm-ask-sheet" role="dialog" aria-modal="true"
+               aria-label="${b.name}" tabindex="-1" @click=${e => e.stopPropagation()}>
+            <div class="tm-ask-title">${b.name}</div>
+            <div class="tm-ask-sub">${this._tp('toast_applied', { points: __tmNum(this.hass, this._points(b)), pointsName: this._getPointsName(), childName: child.name })}</div>
+            <div class="tm-ask-actions">
+              <button class="btn-cancel" @click=${close}>${this._t('common.cancel')}</button>
+              <button class="btn-save tm-ask-warn" @click=${() => this._applyBonus(b, true)}>${this._t('penalties.btn_warning')}</button>
+              <button class="btn-save" @click=${() => this._applyBonus(b, false)}>${this._t('approvals.apply_penalty')}</button>
+            </div>
+          </div>
+        </div>`;
+    }
+
     _renderChildTabs() {
       const children = this._getChildren();
       if (children.length <= 1) return html``;
@@ -689,18 +736,17 @@ export function createIncentiveCard(P) {
       const isLoading = this._loading[b.id];
       const child = this._getSelectedChild();
       const pointsName = this._getPointsName();
-      const shown = this._shown(b);
 
       return html`
         <div class="bonus-row" data-bonus-id="${b.id}">
           <div class="points-badge">
             <ha-icon icon="${b.icon || P.icon}"></ha-icon>
-            <div class="points-value">${P.sign}${__tmNum(this.hass, shown.points)}</div>
+            <div class="points-value">${P.sign}${__tmNum(this.hass, this._points(b))}</div>
             <div class="points-label">${pointsName}</div>
           </div>
 
           <div class="bonus-info">
-            <div class="bonus-name">${shown.name}</div>
+            <div class="bonus-name">${b.name}</div>
             ${b.description ? html`<div class="bonus-description">${b.description}</div>` : ""}
           </div>
 
@@ -873,6 +919,7 @@ export function createIncentiveCard(P) {
         </ha-card>
 
         ${this._toast ? html`<div class="toast">${this._toast}</div>` : ""}
+        ${this._renderWarningChoice()}
       `;
     }
 
@@ -1016,16 +1063,14 @@ export function createIncentiveCard(P) {
     _renderDesignedRow(b, design) {
       const isEditing = this._editingBonus?.id === b.id;
       const accent = P.designAccent;
-      const shown = this._shown(b);
-      const fmt = (v) => __tmNum(this.hass, v);
-      const pv = shown.points === 0 ? fmt(0) : P.dpts(shown.points, fmt);
+      const pv = P.dpts(this._points(b), (v) => __tmNum(this.hass, v));
 
       let row;
       if (design === "playroom") {
         row = html`
           <div class="d-pl-row" style="--d-accent:${accent}" data-bonus-id="${b.id}">
             <div class="d-ic">${this._designIcon(b)}</div>
-            <div class="d-name">${shown.name}</div>
+            <div class="d-name">${b.name}</div>
             <div class="d-pts">${pv}</div>
             ${this._editMode ? this._designEditActions(b) : this._designApplyBtn(b, "good")}
           </div>`;
@@ -1035,7 +1080,7 @@ export function createIncentiveCard(P) {
           <div class="d-cn-row" style="--d-accent:${accent}" data-bonus-id="${b.id}">
             <div class="d-cn-ic">${this._designIcon(b)}</div>
             <div class="d-cn-mid">
-              <div class="d-cn-name">${shown.name}</div>
+              <div class="d-cn-name">${b.name}</div>
               <div class="num muted d-cn-sub">${pv} ${pointsName}${b.description ? html` · ${b.description}` : ""}</div>
             </div>
             <div class="num d-cn-pts">${pv}</div>
@@ -1045,7 +1090,7 @@ export function createIncentiveCard(P) {
         row = html`
           <div class="d-cp-row" style="--d-accent:${accent}" data-bonus-id="${b.id}">
             <div class="d-cp-ic">${this._designIcon(b)}</div>
-            <div class="d-cp-name">${shown.name}</div>
+            <div class="d-cp-name">${b.name}</div>
             <div class="num d-cp-pts">${pv}</div>
             ${this._editMode ? this._designEditActions(b) : this._designApplyBtn(b, "sm")}
           </div>`;
@@ -1117,7 +1162,8 @@ export function createIncentiveCard(P) {
           ${header}
           <div class="tmd-bd">${body}</div>
         </ha-card>
-        ${this._toast ? html`<div class="toast">${this._toast}</div>` : ""}`;
+        ${this._toast ? html`<div class="toast">${this._toast}</div>` : ""}
+        ${this._renderWarningChoice()}`;
     }
   }
 

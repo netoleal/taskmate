@@ -27,9 +27,9 @@ def _system(warn=True, reset="daily"):
     return coord, storage, mod, kid, pen
 
 
-def _apply(coord, mod, pen, kid, when=WED):
+def _apply(coord, mod, pen, kid, when=WED, warning=None):
     with patch.object(mod.dt_util, "now", return_value=when):
-        return run(coord.async_apply_penalty(pen.id, kid.id))
+        return run(coord.async_apply_penalty(pen.id, kid.id, warning))
 
 
 def _fired(coord, name):
@@ -70,6 +70,33 @@ def test_weekly_warning_lasts_the_week():
     assert _apply(coord, mod, pen, kid, WED + dt.timedelta(days=3)) is False  # Saturday
     assert storage.get_child(kid.id).points == 40
     assert _apply(coord, mod, pen, kid, WED + dt.timedelta(days=5)) is True  # next Monday
+
+
+def test_choosing_the_penalty_deducts_without_a_warning_first():
+    coord, storage, mod, kid, pen = _system()
+    assert _apply(coord, mod, pen, kid, warning=False) is False
+    assert storage.get_child(kid.id).points == 40
+    assert not _fired(coord, "taskmate_penalty_warning")
+    # The period's warning is spent, so an automatic application deducts too.
+    assert _apply(coord, mod, pen, kid) is False
+    assert storage.get_child(kid.id).points == 30
+
+
+def test_choosing_a_warning_again_takes_no_points():
+    coord, storage, mod, kid, pen = _system()
+    _apply(coord, mod, pen, kid)
+    _apply(coord, mod, pen, kid)
+    assert _apply(coord, mod, pen, kid, warning=True) is True
+    assert storage.get_child(kid.id).points == 40
+    assert len(_fired(coord, "taskmate_penalty_warning")) == 2
+    with patch.object(mod.dt_util, "now", return_value=WED):
+        assert [w["penalty_id"] for w in coord.penalty_warnings_for_child(kid.id)] == [pen.id]
+
+
+def test_a_penalty_without_a_warning_ignores_the_choice():
+    coord, storage, mod, kid, pen = _system(warn=False)
+    assert _apply(coord, mod, pen, kid, warning=True) is False
+    assert storage.get_child(kid.id).points == 40
 
 
 def test_without_warn_first_it_deducts_straight_away():

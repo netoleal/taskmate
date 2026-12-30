@@ -6107,5 +6107,6 @@
   "panel.penalty_progression_rolling": "指定時間の経過後",
   "panel.penalty_progression_hours": "時間数",
   "panel.penalty_progression_hours_hint": "1～720時間",
+  "penalties.btn_warning": "注意にする",
   "penalties.toast_processed": "ペナルティを処理しました"
 }

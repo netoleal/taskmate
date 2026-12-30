@@ -598,6 +598,10 @@
         "child_id": {
           "name": "Barn-ID",
           "description": "ID-en til barnet straffen skal brukes på"
+        },
+        "warning": {
+          "name": "Bare advarsel",
+          "description": "For en straff med advarsel først: true gir en advarsel, false trekker poengene nå. Utelat for å advare første gang og trekke poeng etter det."
         }
       }
     },

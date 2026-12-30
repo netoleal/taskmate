@@ -598,6 +598,10 @@
         "child_id": {
           "name": "아이 ID",
           "description": "벌점을 적용할 아이의 ID"
+        },
+        "warning": {
+          "name": "경고만",
+          "description": "먼저 경고하는 벌점의 경우: true는 경고를 주고, false는 바로 포인트를 빼요. 생략하면 처음에는 경고하고 그다음부터 포인트를 빼요."
         }
       }
     },

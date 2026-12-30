@@ -598,6 +598,10 @@
         "child_id": {
           "name": "Çocuk kimliği",
           "description": "Cezanın uygulanacağı çocuğun kimliği"
+        },
+        "warning": {
+          "name": "Yalnızca uyarı",
+          "description": "Önce uyaran bir ceza için: true uyarı verir, false puanları hemen düşer. Boş bırakılırsa ilk seferde uyarır, sonrasında puan düşer."
         }
       }
     },

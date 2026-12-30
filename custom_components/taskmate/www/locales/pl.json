@@ -6107,5 +6107,6 @@
   "panel.penalty_progression_rolling": "Po upływie ustawionego czasu",
   "panel.penalty_progression_hours": "Liczba godzin",
   "panel.penalty_progression_hours_hint": "1–720 godzin",
+  "penalties.btn_warning": "Daj ostrzeżenie",
   "penalties.toast_processed": "Kara została przetworzona"
 }

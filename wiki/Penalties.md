@@ -1,6 +1,6 @@
 # Penalties
 
-The Penalties card lets parents apply named point deductions to children for unwanted behaviour — consistently and in one tap.
+The Penalties card lets parents apply named point deductions to children for unwanted behaviour — consistently and in one tap. A penalty with a [warning](Penalty-Warnings.md) asks first whether to warn or deduct.
 
 ![The Penalties tab](images/panel-penalties.png)
 ![The Penalties card](images/card-penalties.png)
@@ -167,6 +167,7 @@ Apply a penalty to a child. Points are deducted immediately and logged in the ac
 |-----------|----------|-------------|
 | `penalty_id` | Yes | ID of the penalty to apply |
 | `child_id` | Yes | ID of the child to deduct from |
+| `warning` | No | For a penalty with a [warning first](Penalty-Warnings.md): `true` gives a warning, `false` deducts now. Leave out to warn the first time and deduct after that |
 
 ```yaml
 service: taskmate.apply_penalty

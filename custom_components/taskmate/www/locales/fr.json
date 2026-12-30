@@ -6107,5 +6107,6 @@
   "panel.penalty_progression_rolling": "Après la durée écoulée",
   "panel.penalty_progression_hours": "Durée en heures",
   "panel.penalty_progression_hours_hint": "De 1 à 720 heures",
+  "penalties.btn_warning": "Donner un avertissement",
   "penalties.toast_processed": "Pénalité traitée"
 }

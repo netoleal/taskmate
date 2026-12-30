@@ -598,6 +598,10 @@
         "child_id": {
           "name": "ID da criança",
           "description": "O ID da criança a quem aplicar a penalização"
+        },
+        "warning": {
+          "name": "Apenas aviso",
+          "description": "Para uma penalização que avisa primeiro: true dá um aviso, false desconta os pontos agora. Omita para avisar na primeira vez e descontar depois disso."
         }
       }
     },

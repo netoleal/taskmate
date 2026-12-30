@@ -627,7 +627,7 @@ header_color: "#e74c3c"
 **Behaviour:**
 - View all defined penalties with name, points, icon, and assigned children
 - Toggle **Edit Mode** to add, edit, or delete penalty definitions
-- Apply a penalty to a child with one tap — points are deducted immediately
+- Apply a penalty to a child with one tap — points are deducted immediately. A penalty with a [warning](Penalty-Warnings.md) asks first: **Give a warning** or **Apply penalty**
 - Penalties appear in the Activity Card timeline
 
 See [Penalties](Penalties.md) for service call details and automation examples.

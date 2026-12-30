@@ -598,6 +598,10 @@
         "child_id": {
           "name": "ID dziecka",
           "description": "ID dziecka, na które nałożyć karę"
+        },
+        "warning": {
+          "name": "Tylko ostrzeżenie",
+          "description": "Dla kary z ostrzeżeniem: true daje ostrzeżenie, false odejmuje punkty od razu. Pomiń, aby za pierwszym razem ostrzec, a potem odejmować punkty."
         }
       }
     },

@@ -6107,5 +6107,6 @@
   "panel.penalty_progression_rolling": "Efter den inställda tiden",
   "panel.penalty_progression_hours": "Timmar i fönstret",
   "panel.penalty_progression_hours_hint": "1–720 timmar",
+  "penalties.btn_warning": "Ge en varning",
   "penalties.toast_processed": "Straffet har behandlats"
 }
