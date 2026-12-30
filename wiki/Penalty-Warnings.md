@@ -25,7 +25,7 @@ The warning is per child and per penalty. It works however the penalty is applie
 
 The Penalties card always asks first for such a penalty — **Give a warning** or **Apply penalty** — so it is not a one-tap apply there.
 
-That order is what happens when the service's `warning` field is left out. `warning: true` gives a warning even if one was already given this period; `warning: false` takes the points straight away and spends the period's warning. A penalty without a warning ignores the field.
+The steps above are what happens when the service's `warning` field is left out. `warning: true` gives a warning even if one was already given this period; `warning: false` takes the points straight away and spends the period's warning. A penalty without a warning ignores the field.
 
 A penalty with a [make-it-right](Make-It-Right-Penalties.md) chore only offers it once points are actually taken.
 
