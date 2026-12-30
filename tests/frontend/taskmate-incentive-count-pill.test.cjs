@@ -54,57 +54,124 @@ for (const design of ["playroom", "console", "cleanpro", "accessible", "graphite
   });
 }
 
-test("a progressive penalty confirms without claiming an unverified debit", async () => {
-  const tag = "taskmate-penalties-review-card";
+const DESIGNS = ["classic", "playroom", "console", "cleanpro", "accessible", "graphite"];
+const MESS = { id: "p1", name: "Mess", points: 10, warn_first: true };
+
+function penaltyCard({ config, penalty = MESS, preview, callService } = {}) {
+  const tag = "taskmate-penalties-test-card";
   const loaded = loadCard("taskmate-incentive-card.js", {
     transform: (src) => src.replace("export function createIncentiveCard", "function createIncentiveCard")
       + `\ncreateIncentiveCard({ tag: "${tag}", kind: "penalty", idKey: "penalty_id", i18n: "penalties", attr: "penalties",`
-      + ` icon: "mdi:alert", headerIcon: "mdi:alert", applyIcon: "mdi:minus", sign: "-", dpts: (n) => "-" + n,`
-      + ` accent: "#000", designHd: "#000", designIcons: {}, cardName: "x", cardDesc: "x", bannerName: "X", bannerColor: "#000" });`,
+      + ` icon: "mdi:alert", headerIcon: "mdi:alert", applyIcon: "mdi:minus", sign: "", dpts: (n) => "-" + n,`
+      + ` accent: "#000", accentDark: "#111", designHd: "#000", designIcons: {}, cardName: "x", cardDesc: "x", bannerName: "X", bannerColor: "#000" });`,
     sandbox: { console: { info() {}, log() {}, warn() {}, error() {} } },
   });
-  const card = new (loaded.get(tag))();
-  card.setConfig({ entity: OVERVIEW });
+  const Card = loaded.get(tag);
+  const card = new Card();
+  card.setConfig({ entity: OVERVIEW, ...config });
+  const calls = [];
   card.hass = {
-    language: "en", user: { is_admin: true }, callService: async () => {},
+    language: "en", user: { is_admin: true },
+    // The payload is built inside the vm sandbox: copy it so deepEqual matches.
+    callService: callService || (async (domain, service, data) => { calls.push([domain, service, { ...data }]); }),
     states: { [OVERVIEW]: { state: "ok", attributes: {
-      children: [{ id: "k1", name: "Ella", penalty_previews: [{ penalty_id: "p1", next_points: 13, warning_only: true }] }],
+      children: [{ id: "k1", name: "Ella", penalty_previews: preview ? [{ penalty_id: "p1", ...preview }] : [] }],
+      penalties: [penalty],
     } } },
   };
-  card._selectedChildId = "k1";
-  let toast;
-  card._showToast = (message) => { toast = message; };
+  const toasts = [];
+  card._showToast = (message) => { toasts.push(message); };
   card.shadowRoot = { querySelector: () => null };
-  await card._applyBonus({ id: "p1", points: 10 });
-  assert.equal(toast, "Penalty processed");
+  return { card, Card, calls, toasts };
+}
+
+const PAYLOAD = { penalty_id: "p1", child_id: "k1" };
+
+for (const warning_only of [true, false]) {
+  for (const design of DESIGNS) {
+    test(`${design}: a penalty with a warning asks first (warning_only ${warning_only})`, async () => {
+      const { card, calls } = penaltyCard({ config: { card_design: design }, preview: { next_points: 13, warning_only } });
+      assert.doesNotMatch(render(card.render()).markup, /role="dialog"/);
+      await card._applyBonus(MESS);
+      assert.equal(calls.length, 0);
+      const { markup } = render(card.render());
+      const dialog = markup.slice(markup.indexOf('class="tm-ask-overlay"'));
+      assert.match(dialog, /role="dialog" aria-modal="true"\s+aria-label="Mess"/);
+      assert.match(dialog, /-13 /);
+      assert.match(dialog, /from Ella/);
+      assert.match(dialog, /--bonus-green: #000; --bonus-green-dark: #111/);
+    });
+  }
+}
+
+for (const [button, warning, expectedToast] of [
+  ["Give a warning", true, "Warning: Mess"],
+  ["Apply penalty", false, "Penalty processed"],
+]) {
+  test(`the "${button}" button sends warning: ${warning}`, async () => {
+    const { card, calls, toasts } = penaltyCard();
+    await card._applyBonus(MESS);
+    await render(card.render()).controls.find((c) => c.text === button).click();
+    assert.deepEqual(calls, [["taskmate", "apply_penalty", { ...PAYLOAD, warning }]]);
+    assert.deepEqual(toasts, [expectedToast]);
+    assert.equal(card._askWarning, null);
+  });
+}
+
+for (const [how, find] of [
+  ["Cancel", (c) => c.text === "Cancel"],
+  ["the backdrop", (c) => c.attrs.includes("tm-ask-overlay")],
+]) {
+  test(`${how} closes the dialog and applies nothing`, async () => {
+    const { card, calls, toasts } = penaltyCard();
+    await card._applyBonus(MESS);
+    await render(card.render()).controls.find(find).click();
+    assert.equal(card._askWarning, null);
+    assert.equal(calls.length, 0);
+    assert.equal(toasts.length, 0);
+  });
+}
+
+test("a click inside the sheet does not reach the backdrop", async () => {
+  const { card } = penaltyCard();
+  await card._applyBonus(MESS);
+  let stopped = false;
+  await render(card.render()).controls.find((c) => c.attrs.includes('role="dialog"'))
+    .click({ stopPropagation: () => { stopped = true; } });
+  assert.equal(stopped, true);
+  assert.equal(card._askWarning, MESS);
 });
 
-for (const design of ["classic", "playroom", "console", "cleanpro", "accessible", "graphite"]) {
-  for (const [kind, warning_only, name, classicPoints, designedPoints] of [
-    ["a warning-only penalty shows no deduction", true, "Warning: Mess", "0", "0"],
-    ["a progressive penalty shows its next cost", false, "Mess", "13", "-13"],
-  ]) test(`${design}: ${kind}`, () => {
-    const tag = "taskmate-penalties-warning-card";
-    const loaded = loadCard("taskmate-incentive-card.js", {
-      transform: src => src.replace("export function createIncentiveCard", "function createIncentiveCard")
-        + `\ncreateIncentiveCard({ tag: "${tag}", kind: "penalty", idKey: "penalty_id", i18n: "penalties", attr: "penalties",`
-        + ` icon: "mdi:alert", headerIcon: "mdi:alert", applyIcon: "mdi:minus", sign: "", dpts: (n) => "-" + n,`
-        + ` accent: "#000", designHd: "#000", designIcons: {}, cardName: "x", cardDesc: "x", bannerName: "X", bannerColor: "#000" });`,
-      sandbox: { console: { info() {}, log() {}, warn() {}, error() {} } },
+test("the question is reactive and dropped when the child changes", async () => {
+  const { card, Card } = penaltyCard();
+  assert.ok(Card.properties._askWarning);
+  await card._applyBonus(MESS);
+  card._selectChild("k1");
+  assert.equal(card._askWarning, null);
+});
+
+test("a penalty without a warning applies in one tap without claiming a debit", async () => {
+  const penalty = { id: "p1", name: "Mess", points: 10 };
+  const { card, calls, toasts } = penaltyCard({ penalty, preview: { next_points: 13 } });
+  await card._applyBonus(penalty);
+  assert.deepEqual(calls, [["taskmate", "apply_penalty", PAYLOAD]]);
+  assert.deepEqual(toasts, ["Penalty processed"]);
+});
+
+test("a failed call after the choice shows the failure toast", async () => {
+  const { card, toasts } = penaltyCard({ callService: async () => { throw new Error("no"); } });
+  await card._applyBonus(MESS, true);
+  assert.deepEqual(toasts, ["Failed to apply penalty"]);
+});
+
+for (const design of DESIGNS) {
+  for (const warning_only of [true, false]) {
+    test(`${design}: the row shows the plain penalty and its next cost (warning_only ${warning_only})`, () => {
+      const { card } = penaltyCard({ config: { card_design: design }, preview: { next_points: 13, warning_only } });
+      const markup = render(card.render()).markup;
+      assert.equal(markup.match(/class="(?:bonus|d|d-cn|d-cp)-name">([^<]*)</)[1], "Mess");
+      assert.equal(markup.match(/class="(?:points-value|d-pts|num d-cn-pts|num d-cp-pts)">([^<]*)</)[1],
+        design === "classic" ? "13" : "-13");
     });
-    const card = new (loaded.get(tag))();
-    card.setConfig({ entity: OVERVIEW, card_design: design });
-    card.hass = {
-      language: "en", user: { is_admin: true },
-      states: { [OVERVIEW]: { state: "ok", attributes: {
-        children: [{ id: "k1", name: "Ella", penalty_previews: [{ penalty_id: "p1", next_points: 13, warning_only }] }],
-        penalties: [{ id: "p1", name: "Mess", points: 10 }],
-      } } },
-    };
-    const markup = render(card.render()).markup;
-    // The warning is the row's title; in the fixed-width points badge it breaks the layout.
-    assert.equal(markup.match(/class="(?:bonus|d|d-cn|d-cp)-name">([^<]*)</)[1], name);
-    assert.equal(markup.match(/class="(?:points-value|d-pts|num d-cn-pts|num d-cp-pts)">([^<]*)</)[1],
-      design === "classic" ? classicPoints : designedPoints);
-  });
+  }
 }

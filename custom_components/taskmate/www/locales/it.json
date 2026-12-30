@@ -6089,5 +6089,6 @@
   "panel.penalty_progression_rolling": "Dopo il tempo trascorso",
   "panel.penalty_progression_hours": "Ore dell’intervallo",
   "panel.penalty_progression_hours_hint": "Da 1 a 720 ore",
+  "penalties.btn_warning": "Dai un avviso",
   "penalties.toast_processed": "Penalità elaborata"
 }

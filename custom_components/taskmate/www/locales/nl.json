@@ -6089,5 +6089,6 @@
   "panel.penalty_progression_rolling": "Na de ingestelde tijd",
   "panel.penalty_progression_hours": "Uren in de periode",
   "panel.penalty_progression_hours_hint": "1–720 uur",
+  "penalties.btn_warning": "Waarschuwing geven",
   "penalties.toast_processed": "Straf verwerkt"
 }

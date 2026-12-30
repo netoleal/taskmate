@@ -6089,5 +6089,6 @@
   "panel.penalty_progression_rolling": "Після спливу часу",
   "panel.penalty_progression_hours": "Тривалість (години)",
   "panel.penalty_progression_hours_hint": "Від 1 до 720 годин",
+  "penalties.btn_warning": "Винести попередження",
   "penalties.toast_processed": "Штраф оброблено"
 }

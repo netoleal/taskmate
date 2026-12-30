@@ -6089,5 +6089,6 @@
   "panel.penalty_progression_rolling": "Når tida har gått",
   "panel.penalty_progression_hours": "Timar i perioden",
   "panel.penalty_progression_hours_hint": "1–720 timar",
+  "penalties.btn_warning": "Gi ei åtvaring",
   "penalties.toast_processed": "Straffa er behandla"
 }

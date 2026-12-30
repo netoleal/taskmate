@@ -6089,5 +6089,6 @@
   "panel.penalty_progression_rolling": "Belirlenen süre sonunda",
   "panel.penalty_progression_hours": "Aralık (saat)",
   "panel.penalty_progression_hours_hint": "1–720 saat",
+  "penalties.btn_warning": "Uyarı ver",
   "penalties.toast_processed": "Ceza işlendi"
 }

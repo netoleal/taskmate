@@ -6089,5 +6089,6 @@
   "panel.penalty_progression_rolling": "经过设定时间后",
   "panel.penalty_progression_hours": "周期小时数",
   "panel.penalty_progression_hours_hint": "1–720 小时",
+  "penalties.btn_warning": "给予警告",
   "penalties.toast_processed": "处罚已处理"
 }
