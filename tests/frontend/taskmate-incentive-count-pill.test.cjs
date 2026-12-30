@@ -220,6 +220,13 @@ for (const [key, stillOpen] of [["Escape", false], ["a", true]]) {
   });
 }
 
+test("a click on the dialog's text keeps focus inside, so Escape still closes it", async () => {
+  const { card } = penaltyCard();
+  await card._applyBonus(MESS);
+  const sheet = render(card.render()).controls.find((c) => c.attrs.includes('role="dialog"'));
+  assert.match(sheet.attrs, /tabindex="-1"/);
+});
+
 test("opening the dialog focuses Cancel once it has rendered", async () => {
   const { card } = penaltyCard();
   const log = [];

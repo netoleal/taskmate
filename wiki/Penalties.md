@@ -1,6 +1,6 @@
 # Penalties
 
-The Penalties card lets parents apply named point deductions to children for unwanted behaviour — consistently and in one tap.
+The Penalties card lets parents apply named point deductions to children for unwanted behaviour — consistently and in one tap. A penalty with a [warning](Penalty-Warnings.md) asks first whether to warn or deduct.
 
 ![The Penalties tab](images/panel-penalties.png)
 ![The Penalties card](images/card-penalties.png)

@@ -702,7 +702,7 @@ export function createIncentiveCard(P) {
         <div class="tm-ask-overlay" style="--bonus-green: ${P.accent}; --bonus-green-dark: ${P.accentDark};" @click=${close}
              @keydown=${e => { if (e.key === "Escape") close(); }}>
           <div class="tm-ask-sheet" role="dialog" aria-modal="true"
-               aria-label="${b.name}" @click=${e => e.stopPropagation()}>
+               aria-label="${b.name}" tabindex="-1" @click=${e => e.stopPropagation()}>
             <div class="tm-ask-title">${b.name}</div>
             <div class="tm-ask-sub">${this._tp('toast_applied', { points: __tmNum(this.hass, this._points(b)), pointsName: this._getPointsName(), childName: child.name })}</div>
             <div class="tm-ask-actions">
